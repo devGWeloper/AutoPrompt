@@ -179,17 +179,23 @@ async function processMr(
     return { project, mr: mr.iid, decision: "SKIP", reason, action: "none" };
   }
 
-  const approvals = await step(t, "get_approvals", "승인 여부 확인", () => getApprovals(cfg, p, mr.iid), (r) => ({
-    approvedByBot: (r.approved_by ?? []).some((a) => a.user?.id === botId),
-  }));
-  if ((approvals.approved_by ?? []).some((a) => a.user?.id === botId)) {
-    logChange(st, sk, `APPROVED|${mr.sha}`, "info", "gate: already approved by bot", {
-      project,
-      mr: mr.iid,
-      source,
-      sha: mr.sha,
-    });
-    return { project, mr: mr.iid, decision: "APPROVED", action: "none" };
+  // Dry-run touches no approval endpoint, reads included: the in-house API fails on
+  // them when the project has no approval policy.
+  if (cfg.dryRun) {
+    skipped(t, "get_approvals", "승인 여부 확인", "dry-run 이라 승인 API 를 호출하지 않음");
+  } else {
+    const approvals = await step(t, "get_approvals", "승인 여부 확인", () => getApprovals(cfg, p, mr.iid), (r) => ({
+      approvedByBot: (r.approved_by ?? []).some((a) => a.user?.id === botId),
+    }));
+    if ((approvals.approved_by ?? []).some((a) => a.user?.id === botId)) {
+      logChange(st, sk, `APPROVED|${mr.sha}`, "info", "gate: already approved by bot", {
+        project,
+        mr: mr.iid,
+        source,
+        sha: mr.sha,
+      });
+      return { project, mr: mr.iid, decision: "APPROVED", action: "none" };
+    }
   }
 
   const commit = await step(t, "get_commit", "최신 커밋 시각 조회", () => getCommit(cfg, mr.sha), (r) => ({

@@ -34,6 +34,13 @@ export interface GitlabNote {
 
 type Query = Record<string, string | number>;
 
+/** Every in-house API answer wraps the GitLab payload in `response`. */
+interface Envelope {
+  status?: number | string;
+  message?: string;
+  response?: unknown;
+}
+
 async function call<T>(
   cfg: GateConfig,
   method: "GET" | "POST",
@@ -68,12 +75,24 @@ async function call<T>(
   if (!res.ok) {
     throw new GitlabError(`${label} — HTTP ${res.status} ${text.slice(0, 200)}`, res.status);
   }
-  if (!text) return undefined as T;
+  // A write may answer with no body; a read without one has nothing to judge on.
+  if (!text && method === "POST") return undefined as T;
+  let env: Envelope | null;
   try {
-    return JSON.parse(text) as T;
+    env = JSON.parse(text) as Envelope | null;
   } catch {
     throw new GitlabError(`${label} — response is not JSON`, res.status);
   }
+  // HTTP 200 can still carry a failure: the envelope's own status decides.
+  const status = Number(env?.status);
+  if (!(status >= 200 && status < 300)) {
+    const msg = String(env?.message ?? "").slice(0, 200);
+    throw new GitlabError(`${label} — API status ${env?.status ?? "missing"} ${msg}`.trimEnd(), Number.isNaN(status) ? null : status);
+  }
+  if (method === "GET" && (env?.response === undefined || env.response === null)) {
+    throw new GitlabError(`${label} — no "response" field in the answer`, status);
+  }
+  return env?.response as T;
 }
 
 const pid = (p: GateProjectConfig) => encodeURIComponent(p.gitlabProjectId);

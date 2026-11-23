@@ -118,7 +118,7 @@ runGateTick():
        이하 2~7 을 **열린 MR 마다 독립적으로** 수행 (한 MR 실패가 다른 MR 을 막지 않음)
     2. MR 상세: draft / has_conflicts / sha             → draft·충돌이면 SKIP (로그만)
     3. head 커밋 상세: committed_date
-    4. GET approvals: 봇이 이미 승인했으면 → 종료
+    4. dryRun 이면 건너뜀. 아니면 GET approvals: 봇이 이미 승인했으면 → 종료
     5. evidence 조회 + policy 평가                        → decision / reasonCd
     6. 결과 처리
          PASS : dryRun ? 코멘트("승인 가능 (dry-run)")
@@ -130,6 +130,7 @@ runGateTick():
 
 - 새 커밋 push → `sha` 가 바뀌어 `KEY` 가 달라지고 처음부터 재평가. §5 사전 조건 덕에 이전 승인은 GitLab 이 리셋.
 - `approve` 는 **평가한 sha 를 `sha` 파라미터로 전달**해, 평가 후 push 된 커밋이 승인되는 것을 막는다 (불일치 시 GitLab 이 거부 → 다음 tick 에 재평가).
+- **`dryRun: true` 면 승인 관련 API(`GET …/approvals`, `POST …/approve`)를 하나도 호출하지 않는다.** 사내 API 는 프로젝트에 승인 정책이 없으면 이 호출에서 오류를 낸다. 따라서 dry-run 에서는 봇이 이미 승인한 MR 도 똑같이 평가하고 코멘트한다. `dryRun: false` 로 바꾸기 전에 **프로젝트에 승인 정책이 있어야 한다** (없으면 그 MR 은 매 tick `ERROR`).
 
 ## 7. 평가 정책
 
@@ -181,13 +182,15 @@ START_TM > TO_TIMESTAMP(:commitLocal, 'YYYY-MM-DD HH24:MI:SS')
 
 GitLab 을 직접 부르지 않고 **사내 API** 를 거친다. 모두 `<gate.gitlab.baseUrl>/v1` 기준이며, 헤더 2개를 싣는다: `GITLAB-AUTH: <gate.gitlab.gitlabAuth>`, `AUTH-TOKEN: <gate.gitlab.authToken>`.
 
+응답은 `{ status, message, response }` 로 감싸져 오고, GitLab 원본 데이터는 `response` 안에 있다. HTTP 상태가 정상이어도 본문 `status` 가 2xx 가 아니면 실패로 본다 (조회는 `response` 가 없어도 실패).
+
 | 용도 | 호출 |
 |---|---|
 | 봇 식별 | `GET /user` — 봇 user id (기동 후 1회) |
 | 열린 MR 조회 | `GET /projects/:id/merge_requests?state=opened&target_branch=prd&per_page=100` (`sourceBranch` 를 설정한 경우에만 `&source_branch=…` 추가) |
 | MR 상세 | `GET /projects/:id/merge_requests/:iid` — `sha`, `draft`, `has_conflicts` |
 | head 커밋 시각 | `GET /commits?sha=:sha` — `committed_date`. 응답(객체 또는 배열)의 `id` 가 요청한 sha 와 다르면 오류 처리 |
-| 승인 상태 | `GET /projects/:id/merge_requests/:iid/approvals` — 봇의 기승인 여부 |
+| 승인 상태 | `GET /projects/:id/merge_requests/:iid/approvals` — 봇의 기승인 여부. `dryRun: true` 면 호출 안 함 |
 | **승인** | `POST /projects/:id/merge_requests/:iid/approve` (`sha` 파라미터) — **상세 스펙은 추후 기재** |
 | 코멘트 조회 | `GET /projects/:id/merge_requests/:iid/notes?order_by=created_at&sort=desc&per_page=20` — 중복 방지용 |
 | 코멘트 | `POST /projects/:id/merge_requests/:iid/notes` (`body`) |
@@ -363,7 +366,7 @@ docs/gate-design.md (이 문서)
 2. 로그에 `gate scheduler started` 확인, `/api/gate/run` 수동 실행으로 GitLab 호출·DB 조회가 에러 없이 도는지 확인
 3. 테스트 MR 로 판정 확인: 테스트 이력 없음 → "불통과", 최신 커밋 이후 테스트 통과 → "승인 가능 (dry-run)", 커밋 후 새 커밋 push → 다시 평가
 4. 15.2 #5 webhook 등록 후 MR 이벤트에서 즉시 실행되는지 확인 (없어도 5분 내 동작)
-5. dry-run 판정이 사람 판단과 며칠 일치하면 `dryRun: false` → 테스트 MR 로 실제 approve 확인, **새 커밋 push 시 승인이 초기화되는지** 확인
+5. dry-run 판정이 사람 판단과 며칠 일치하면 프로젝트 승인 정책을 확인한 뒤 `dryRun: false` → 테스트 MR 로 실제 approve 확인, **새 커밋 push 시 승인이 초기화되는지** 확인
 6. 문제 시 `gate.batchEnabled: false` 로 바꿔 재배포하면 배치가 중단된다 (이미 한 승인은 GitLab 에서 직접 취소). webhook / 수동 실행까지 막으려면 GitLab 의 webhook 을 끄거나 `gate.secret` 을 비운다.
 
 ### 15.4 알려진 제약
