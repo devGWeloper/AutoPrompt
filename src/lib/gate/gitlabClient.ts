@@ -128,11 +128,13 @@ interface CommitInfo {
   committed_date?: string;
 }
 
-/** The commit with this sha. The in-house endpoint is a query without a project id,
- * so the answer (one object or a list) is checked to be that very commit: judging
- * the tests against some other commit's time could approve the wrong head. */
-export async function getCommit(cfg: GateConfig, sha: string): Promise<{ committed_date: string }> {
-  const r = await call<CommitInfo | CommitInfo[] | null | undefined>(cfg, "GET", "/commits", { query: { sha } });
+/** The commit with this sha in the project. The in-house endpoint is a query, so the
+ * answer (one object or a list) is checked to be that very commit: judging the tests
+ * against some other commit's time could approve the wrong head. */
+export async function getCommit(cfg: GateConfig, p: GateProjectConfig, sha: string): Promise<{ committed_date: string }> {
+  const r = await call<CommitInfo | CommitInfo[] | null | undefined>(cfg, "GET", "/commits", {
+    query: { sha, repositoryIdOrPath: p.gitlabProjectId },
+  });
   const commit = Array.isArray(r) ? r.find((c) => c?.id === sha) : r;
   if (!commit?.committed_date || (commit.id !== undefined && commit.id !== sha)) {
     throw new GitlabError(`GET /commits — no commit ${sha} with committed_date in the response`, null);

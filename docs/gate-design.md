@@ -189,7 +189,7 @@ GitLab 을 직접 부르지 않고 **사내 API** 를 거친다. 모두 `<gate.g
 | 봇 식별 | `GET /user` — 봇 user id (기동 후 1회) |
 | 열린 MR 조회 | `GET /projects/:id/merge_requests?state=opened&target_branch=prd&per_page=100` (`sourceBranch` 를 설정한 경우에만 `&source_branch=…` 추가) |
 | MR 상세 | `GET /projects/:id/merge_requests/:iid` — `sha`, `draft`, `has_conflicts` |
-| head 커밋 시각 | `GET /commits?sha=:sha` — `committed_date`. 응답(객체 또는 배열)의 `id` 가 요청한 sha 와 다르면 오류 처리 |
+| head 커밋 시각 | `GET /commits?sha=:sha&repositoryIdOrPath=:id` (`:id` = `gitlabProjectId`) — `committed_date`. 응답(객체 또는 배열)의 `id` 가 요청한 sha 와 다르면 오류 처리 |
 | 승인 상태 | `GET /projects/:id/merge_requests/:iid/approvals` — 봇의 기승인 여부. `dryRun: true` 면 호출 안 함 |
 | **승인** | `POST /projects/:id/merge_requests/:iid/approve` (`sha` 파라미터) — **상세 스펙은 추후 기재** |
 | 코멘트 조회 | `GET /projects/:id/merge_requests/:iid/notes?order_by=created_at&sort=desc&per_page=20` — 중복 방지용 |

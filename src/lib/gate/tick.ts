@@ -198,7 +198,7 @@ async function processMr(
     }
   }
 
-  const commit = await step(t, "get_commit", "최신 커밋 시각 조회", () => getCommit(cfg, mr.sha), (r) => ({
+  const commit = await step(t, "get_commit", "최신 커밋 시각 조회", () => getCommit(cfg, p, mr.sha), (r) => ({
     sha: mr.sha,
     committedDate: r.committed_date,
   }));
