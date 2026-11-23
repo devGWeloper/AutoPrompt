@@ -19,10 +19,11 @@ export function startGateScheduler(): void {
   }
   if (g.__gateTimer) return; // dev HMR / double register
 
-  if (!cfg.baseUrl || !cfg.token || cfg.projects.length === 0) {
+  if (!cfg.baseUrl || !cfg.gitlabAuth || !cfg.authToken || cfg.projects.length === 0) {
     logger.error("gate batch on but not configured — scheduler not started", {
       baseUrlSet: cfg.baseUrl !== "",
-      tokenSet: cfg.token !== "",
+      gitlabAuthSet: cfg.gitlabAuth !== "",
+      authTokenSet: cfg.authToken !== "",
       projects: cfg.projects.length,
     });
     return;

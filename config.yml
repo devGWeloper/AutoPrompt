@@ -79,7 +79,7 @@ llmKeys:
 #   batchEnabled 는 5분 주기 배치만 켜고 끈다 (webhook / 수동 실행 API 는 이 값과 무관, secret 만 있으면 동작).
 #   prd 서버에서만 true. dev/로컬은 false 로 둔다 (이중 승인·이중 코멘트 방지).
 #   dryRun true 면 approve 하지 않고 "승인 가능" 코멘트만 남긴다. 검증 후 false 로.
-#   token/secret 은 이 파일이 리포에 커밋되는 점에 유의 (봇은 해당 프로젝트에만 두고 만료일을 설정).
+#   gitlabAuth/authToken/secret 은 이 파일이 리포에 커밋되는 점에 유의 (봇은 해당 프로젝트에만 두고 만료일을 설정).
 gate:
   batchEnabled: false
   dryRun: true
@@ -89,8 +89,9 @@ gate:
   logRetainDays: 30         # 이 일수보다 오래된 gate 로그 파일은 자동 삭제. 0 = 삭제 안 함
   secret: ""                # webhook(X-Gitlab-Token) / 수동 실행(X-Gate-Secret) 공유 시크릿
   gitlab:
-    baseUrl: ""             # 예: https://gitlab.example.com
-    token: ""               # 봇 계정 Project Access Token (api scope)
+    baseUrl: ""             # 사내 API 주소. /v1/... 을 붙여 호출한다 (예: https://api.example.com)
+    gitlabAuth: ""          # GITLAB-AUTH 헤더 인증키
+    authToken: ""           # AUTH-TOKEN 헤더 인증키
     timeoutSec: 15
   projects:                 # 지금은 1개. gitlabProjectId 가 빈 항목은 자리만 잡아 둔 것으로 보고 무시된다
     - gitlabProjectId: ""   # 숫자 ID 또는 URL-encoded path

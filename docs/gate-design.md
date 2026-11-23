@@ -36,7 +36,7 @@ curl(운영자) ─────────▶ │ POST /api/gate/run  ───
                         │ instrumentation.ts        │          │                   │
                         │   setInterval(5분) ───────┘          ▼                   │
                         │                          src/lib/gate/*                  │
-                        │                           ├ gitlabClient  ──▶ GitLab API │
+                        │                           ├ gitlabClient  ──▶ 사내 API   │
                         │                           ├ evidence      ──▶ Oracle     │
                         │                           ├ policy (순수 함수)            │
                         │                           └ logger (이력은 로그만)       │
@@ -66,8 +66,9 @@ gate:
   intervalSec: 300            # 5분
   secret: ""                  # webhook(X-Gitlab-Token) / 수동 실행(X-Gate-Secret) 공유 시크릿
   gitlab:
-    baseUrl: "https://gitlab.example.com"   # 사내 GitLab
-    token: ""                 # 봇 계정 Project Access Token (api scope)
+    baseUrl: "https://api.example.com"   # 사내 API 주소. /v1/... 을 붙여 호출
+    gitlabAuth: ""            # GITLAB-AUTH 헤더 인증키
+    authToken: ""             # AUTH-TOKEN 헤더 인증키
     timeoutSec: 15
   projects:                   # 현재 1개. 추후 Agent 가 늘면 여기에 항목 추가
     - gitlabProjectId: ""     # 숫자 ID 또는 URL-encoded path
@@ -178,14 +179,14 @@ START_TM > TO_TIMESTAMP(:commitLocal, 'YYYY-MM-DD HH24:MI:SS')
 
 ## 8. GitLab API 목록
 
-모두 `PRIVATE-TOKEN: <gate.gitlab.token>` 헤더, `/api/v4` 기준.
+GitLab 을 직접 부르지 않고 **사내 API** 를 거친다. 모두 `<gate.gitlab.baseUrl>/v1` 기준이며, 헤더 2개를 싣는다: `GITLAB-AUTH: <gate.gitlab.gitlabAuth>`, `AUTH-TOKEN: <gate.gitlab.authToken>`.
 
 | 용도 | 호출 |
 |---|---|
 | 봇 식별 | `GET /user` — 봇 user id (기동 후 1회) |
 | 열린 MR 조회 | `GET /projects/:id/merge_requests?state=opened&target_branch=prd&per_page=100` (`sourceBranch` 를 설정한 경우에만 `&source_branch=…` 추가) |
 | MR 상세 | `GET /projects/:id/merge_requests/:iid` — `sha`, `draft`, `has_conflicts` |
-| head 커밋 시각 | `GET /projects/:id/repository/commits/:sha` — `committed_date` |
+| head 커밋 시각 | `GET /commits?sha=:sha` — `committed_date`. 응답(객체 또는 배열)의 `id` 가 요청한 sha 와 다르면 오류 처리 |
 | 승인 상태 | `GET /projects/:id/merge_requests/:iid/approvals` — 봇의 기승인 여부 |
 | **승인** | `POST /projects/:id/merge_requests/:iid/approve` (`sha` 파라미터) — **상세 스펙은 추후 기재** |
 | 코멘트 조회 | `GET /projects/:id/merge_requests/:iid/notes?order_by=created_at&sort=desc&per_page=20` — 중복 방지용 |
@@ -249,7 +250,7 @@ docs/gate-design.md (이 문서)
 | 항목 | 상태 |
 |---|---|
 | `datasetId` | 선택. 비우거나 0 이면 전체 데이터셋, 양의 정수면 그 데이터셋만 (config 고정값) |
-| `gitlabProjectId`, `baseUrl`, 봇 토큰 | 추후 입력 (`config.yml`) |
+| `gitlabProjectId`, `baseUrl`, 인증키 2개 (`gitlabAuth`, `authToken`) | 추후 입력 (`config.yml`) |
 | approve API 상세 | 사용자가 추후 기재 |
 | GitLab 이 사내 CA/self-signed 인증서인 경우 | 서버 기동 환경에 `NODE_EXTRA_CA_CERTS=<CA 파일>` 지정 (앱에는 TLS 검증 해제 옵션을 두지 않음) |
 | GitLab "새 커밋 시 승인 초기화" 설정 | **확인 필요** (§5 사전 조건) |
@@ -278,7 +279,7 @@ docs/gate-design.md (이 문서)
 |---|---|---|
 | 신규 테이블 | `PTX_MR_GATE_HIS` | **없음.** 승인 여부는 GitLab approvals, 코멘트 중복은 MR notes 의 숨은 마커로 판단 |
 | 이력/감사 | `PTX_AUDIT_HIS` | **서버 로그만.** DB 에는 쓰지 않음 (읽기 전용: `PTX_RUN_MAS`, `PTX_RUN_DET`). 필요해지면 신규 테이블 추가 |
-| 토큰/시크릿 | 환경변수 | **`config.yml`** (`gate.gitlab.token`, `gate.secret`). 리포 커밋 주의는 §4.2 |
+| 토큰/시크릿 | 환경변수 | **`config.yml`** (`gate.gitlab.gitlabAuth`, `gate.gitlab.authToken`, `gate.secret`). 리포 커밋 주의는 §4.2 |
 | 시각 비교 | `FROM_TZ` 로 DB 오프셋 보정 | 단순 비교: 커밋 시각을 **앱 서버 로컬 시각** 문자열로 바꿔 `START_TM > TO_TIMESTAMP(…)`. **앱 서버와 DB 서버의 타임존이 같다는 전제** |
 | TLS | `insecureTls` 옵션 | 옵션 제거. 사내 CA 면 `NODE_EXTRA_CA_CERTS` 로 처리 |
 | 프로세스 상태 | 모듈 변수 | **`globalThis`** 에 보관 — Next 가 instrumentation 과 라우트 핸들러를 따로 번들해서 모듈 변수는 공유되지 않음 |
@@ -310,7 +311,7 @@ docs/gate-design.md (이 문서)
 - **로그 규칙**: 같은 상태는 다시 찍지 않고 판정이 바뀔 때만 info. 에러는 tick 마다 찍힌다. 토큰·시크릿·케이스 본문은 로그에 없다 (`CASE_ID` 만).
 - **`prd` 로 오는 모든 MR 이 대상**: 출발 브랜치와 무관하게 열린 MR 을 전부 각각 판정한다 (`sourceBranch` 를 비워 둔 기본값). 목록은 한 페이지(100건)만 읽고, 꽉 차면 경고 로그를 남긴다.
 - **판정 근거는 MR 과 무관하게 같다**: 근거는 지정 `datasetId` 의 최신 run 하나이므로 MR 이 여러 개면 각 MR 의 head 커밋 시각만 다르게 비교될 뿐 같은 run 이 근거가 된다. 즉 **어떤 브랜치에서 온 MR 이든 "그 데이터셋의 최신 테스트가 자기 최신 커밋 이후에 통과했는가"** 만 본다. 테스트가 해당 MR 의 코드로 돌았는지는 확인하지 않는다.
-- **엔드포인트 보호**: `gate.secret` 이 비어 있으면 `/api/gitlab/webhook`, `/api/gate/run` 은 항상 403. 점검 실행에는 `gitlab.baseUrl` / `token` / `projects` 설정도 필요하다 (없으면 `ran: false`, "not configured").
+- **엔드포인트 보호**: `gate.secret` 이 비어 있으면 `/api/gitlab/webhook`, `/api/gate/run` 은 항상 403. 점검 실행에는 `gitlab.baseUrl` / `gitlabAuth` / `authToken` / `projects` 설정도 필요하다 (없으면 `ran: false`, "not configured").
 
 ### 14.5 검증 상태
 
@@ -331,11 +332,11 @@ docs/gate-design.md (이 문서)
 
 | # | 할 일 | 비고 |
 |---|---|---|
-| 1 | `config.yml`(prd 브랜치)의 `gate:` 채우기 | `gitlab.baseUrl`, `gitlab.token`, `secret`, `projects[].gitlabProjectId`, `projects[].datasetId` |
+| 1 | `config.yml`(prd 브랜치)의 `gate:` 채우기 | `gitlab.baseUrl`, `gitlab.gitlabAuth`, `gitlab.authToken`, `secret`, `projects[].gitlabProjectId`, `projects[].datasetId` |
 | 2 | **`gate.batchEnabled: true` 는 prd 서버의 `config.yml` 에만** | `config.dev.yml` 은 `false` 유지. 두 서버가 동시에 켜지면 이중 승인·이중 코멘트. `deploy.sh prd` 는 `config.dev.yml` 을 지우므로 `config.yml` 값이 쓰인다 |
 | 3 | 처음엔 `dryRun: true` | 코멘트("승인 가능 (dry-run)")만 남는다. 며칠 판정을 사람 판단과 비교한 뒤 `false` |
 | 4 | **앱 서버 ↔ DB 서버 타임존 확인** | 앱 서버 `date`, DB `SELECT SYSTIMESTAMP FROM DUAL`. 다르면 판정이 시간 단위로 어긋난다 (§7.3) |
-| 5 | prd 서버 → GitLab 네트워크 | `gate.gitlab.baseUrl` 로 HTTP(S) 접근 가능해야 함. **Node `fetch` 는 `HTTP_PROXY` 환경변수를 쓰지 않으므로** 프록시 경유 GitLab 은 지원하지 않는다 (사내 직접 접근 전제) |
+| 5 | prd 서버 → 사내 API 네트워크 | `gate.gitlab.baseUrl` 로 HTTP(S) 접근 가능해야 함. **Node `fetch` 는 `HTTP_PROXY` 환경변수를 쓰지 않으므로** HTTP 프록시 경유는 지원하지 않는다 (사내 API 직접 접근 전제) |
 | 6 | GitLab → prd 서버 방화벽 | webhook 을 쓰려면 GitLab 서버에서 prd `5175` 포트 접근 허용. 막혀 있어도 5분 tick 으로 동작한다 |
 | 7 | 사내 CA / self-signed 인증서면 `NODE_EXTRA_CA_CERTS=<CA 파일>` | **`deploy.sh` 의 `nohup next start` 실행 환경에 export** 되어야 한다 (deploy.sh 수정 필요할 수 있음). 앱에는 TLS 검증 해제 옵션이 없음 |
 | 8 | DB 계정 권한 | 기존 접속 계정이 `PTX_RUN_MAS`, `PTX_RUN_DET` 을 읽을 수 있으면 충분 (gate 는 쓰기 없음) |
@@ -349,7 +350,7 @@ docs/gate-design.md (이 문서)
 | # | 할 일 | 비고 |
 |---|---|---|
 | 1 | **봇 계정** 준비, 대상 Agent 프로젝트 멤버로 추가 | MR 작성자와 다른 계정. 해당 프로젝트에만 권한 부여 |
-| 2 | **Project Access Token (`api` scope)** 발급 + **만료일 설정** | `config.yml` 의 `gate.gitlab.token`. 만료 전 교체 일정 관리. 이 토큰은 리포에 커밋된다 (§4.2) |
+| 2 | **사내 API 인증키 2개** 발급 (`GITLAB-AUTH`, `AUTH-TOKEN`) | `config.yml` 의 `gate.gitlab.gitlabAuth` / `gate.gitlab.authToken`. 만료가 있으면 만료 전 교체 일정 관리. 이 인증키는 리포에 커밋된다 (§4.2) |
 | 3 | **Approval Rule 에서 봇이 eligible approver** 인지 확인 | 필요 승인 수가 봇 1명으로 충족되는지, 사람 승인도 필요한지는 정책에 따라 결정 |
 | 4 | **"새 커밋이 push 되면 승인 초기화" 설정 ON** | 필수. 꺼져 있으면 게이트 우회 (§5). GitLab 쪽 설정이며 서버는 검증하지 않는다 |
 | 5 | **Webhook 등록**: Settings → Webhooks | URL `http://<prd 서버>:5175/api/gitlab/webhook`, Secret token = `gate.secret`, Trigger = **Merge request events** 만. HTTP 를 쓰면 SSL verification 해제 |

@@ -192,7 +192,7 @@ async function processMr(
     return { project, mr: mr.iid, decision: "APPROVED", action: "none" };
   }
 
-  const commit = await step(t, "get_commit", "최신 커밋 시각 조회", () => getCommit(cfg, p, mr.sha), (r) => ({
+  const commit = await step(t, "get_commit", "최신 커밋 시각 조회", () => getCommit(cfg, mr.sha), (r) => ({
     sha: mr.sha,
     committedDate: r.committed_date,
   }));
@@ -355,14 +355,15 @@ async function processProject(
 
 export async function runGateTick(trigger: TickTrigger): Promise<TickResult> {
   const cfg = getGateConfig();
-  if (!cfg.baseUrl || !cfg.token || cfg.projects.length === 0) {
+  if (!cfg.baseUrl || !cfg.gitlabAuth || !cfg.authToken || cfg.projects.length === 0) {
     logger.warn("gate: tick skipped — not configured", {
       trigger,
       baseUrlSet: cfg.baseUrl !== "",
-      tokenSet: cfg.token !== "",
+      gitlabAuthSet: cfg.gitlabAuth !== "",
+      authTokenSet: cfg.authToken !== "",
       projects: cfg.projects.length,
     });
-    return { ran: false, skipped: "not configured (gitlab.baseUrl / token / projects)", outcomes: [] };
+    return { ran: false, skipped: "not configured (gitlab.baseUrl / gitlabAuth / authToken / projects)", outcomes: [] };
   }
   const st = state();
   if (st.running) {
@@ -382,7 +383,7 @@ export async function runGateTick(trigger: TickTrigger): Promise<TickResult> {
           await step({ run, done: [] }, "get_bot", "봇 계정 확인", () => getBotUser(cfg), (r) => ({ botId: r.id }))
         ).id;
       } catch (e) {
-        logger.error("gate: bot lookup failed — check gate.gitlab.baseUrl / token", { run, err: errorText(e) });
+        logger.error("gate: bot lookup failed — check gate.gitlab.baseUrl / gitlabAuth / authToken", { run, err: errorText(e) });
         logger.info("gate: tick done", {
           run,
           trigger,

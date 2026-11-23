@@ -1,8 +1,8 @@
 import type { GateConfig, GateProjectConfig } from "@/lib/config";
 import { fetchWithTimeout } from "@/lib/http";
 
-/** A failed GitLab call. The message carries the HTTP status and a short slice
- * of the body — never the token or the request headers. */
+/** A failed GitLab call (through the in-house API). The message carries the HTTP
+ * status and a short slice of the body — never the auth keys or request headers. */
 export class GitlabError extends Error {
   status: number | null;
   constructor(message: string, status: number | null) {
@@ -43,7 +43,7 @@ async function call<T>(
   const qs = opts.query
     ? "?" + new URLSearchParams(Object.entries(opts.query).map(([k, v]) => [k, String(v)])).toString()
     : "";
-  const url = `${cfg.baseUrl}/api/v4${path}${qs}`;
+  const url = `${cfg.baseUrl}/v1${path}${qs}`;
   const label = `${method} ${path}`;
   let res: Response;
   try {
@@ -52,7 +52,8 @@ async function call<T>(
       {
         method,
         headers: {
-          "PRIVATE-TOKEN": cfg.token,
+          "GITLAB-AUTH": cfg.gitlabAuth,
+          "AUTH-TOKEN": cfg.authToken,
           ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}),
         },
         ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
@@ -77,7 +78,7 @@ async function call<T>(
 
 const pid = (p: GateProjectConfig) => encodeURIComponent(p.gitlabProjectId);
 
-/** The bot account behind the token (to recognise its own approvals/comments). */
+/** The bot account behind the auth keys (to recognise its own approvals/comments). */
 export function getBotUser(cfg: GateConfig): Promise<{ id: number; username?: string }> {
   return call(cfg, "GET", "/user");
 }
@@ -103,8 +104,21 @@ export function getMr(cfg: GateConfig, p: GateProjectConfig, iid: number): Promi
   return call(cfg, "GET", `/projects/${pid(p)}/merge_requests/${iid}`);
 }
 
-export function getCommit(cfg: GateConfig, p: GateProjectConfig, sha: string): Promise<{ committed_date: string }> {
-  return call(cfg, "GET", `/projects/${pid(p)}/repository/commits/${encodeURIComponent(sha)}`);
+interface CommitInfo {
+  id?: string;
+  committed_date?: string;
+}
+
+/** The commit with this sha. The in-house endpoint is a query without a project id,
+ * so the answer (one object or a list) is checked to be that very commit: judging
+ * the tests against some other commit's time could approve the wrong head. */
+export async function getCommit(cfg: GateConfig, sha: string): Promise<{ committed_date: string }> {
+  const r = await call<CommitInfo | CommitInfo[] | null | undefined>(cfg, "GET", "/commits", { query: { sha } });
+  const commit = Array.isArray(r) ? r.find((c) => c?.id === sha) : r;
+  if (!commit?.committed_date || (commit.id !== undefined && commit.id !== sha)) {
+    throw new GitlabError(`GET /commits — no commit ${sha} with committed_date in the response`, null);
+  }
+  return { committed_date: commit.committed_date };
 }
 
 export function getApprovals(

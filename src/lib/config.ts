@@ -87,9 +87,12 @@ export interface GateConfig {
   intervalMs: number;
   /** Shared secret for the webhook (X-Gitlab-Token) and manual run (X-Gate-Secret). */
   secret: string;
+  /** In-house GitLab API base; calls go to `${baseUrl}/v1/…`. */
   baseUrl: string;
-  /** Bot account token. Credential — must never reach a log or a response. */
-  token: string;
+  /** GITLAB-AUTH header. Credential — must never reach a log or a response. */
+  gitlabAuth: string;
+  /** AUTH-TOKEN header. Credential — must never reach a log or a response. */
+  authToken: string;
   timeoutMs: number;
   /** Directory of the gate-only log files (gate-YYYY-MM-DD.log), relative to the working directory. */
   logDir: string;
@@ -147,7 +150,7 @@ interface RawConfig {
     secret?: unknown;
     logDir?: unknown;
     logRetainDays?: unknown;
-    gitlab?: { baseUrl?: unknown; token?: unknown; timeoutSec?: unknown };
+    gitlab?: { baseUrl?: unknown; gitlabAuth?: unknown; authToken?: unknown; timeoutSec?: unknown };
     projects?: { gitlabProjectId?: unknown; sourceBranch?: unknown; targetBranch?: unknown; datasetId?: unknown }[];
   };
 }
@@ -298,7 +301,8 @@ function normalizeGate(raw: RawConfig | null): GateConfig {
       (Number.isFinite(interval) && interval >= GATE_MIN_INTERVAL_SEC ? interval : GATE_DEFAULT_INTERVAL_SEC) * 1000,
     secret: str(g.secret),
     baseUrl: str(g.gitlab?.baseUrl).replace(/\/+$/, ""),
-    token: str(g.gitlab?.token),
+    gitlabAuth: str(g.gitlab?.gitlabAuth),
+    authToken: str(g.gitlab?.authToken),
     timeoutMs: (Number.isFinite(timeout) && timeout > 0 ? timeout : GATE_DEFAULT_TIMEOUT_SEC) * 1000,
     logDir: str(g.logDir) || "logs",
     logRetainDays: normalizeRetainDays(g.logRetainDays),
@@ -364,11 +368,12 @@ export function loadConfig(): AppConfig {
     embeddingConfigured: cached.embedding.endpoint !== "",
     // Names only, as with the agent headers above.
     llmKeys: Object.keys(cached.llmKeys),
-    // Set / not-set flags only — the token and secret never reach the log.
+    // Set / not-set flags only — the auth keys and secret never reach the log.
     gate: {
       batchEnabled: cached.gate.batchEnabled,
       baseUrlSet: cached.gate.baseUrl !== "",
-      tokenSet: cached.gate.token !== "",
+      gitlabAuthSet: cached.gate.gitlabAuth !== "",
+      authTokenSet: cached.gate.authToken !== "",
       secretSet: cached.gate.secret !== "",
       projects: cached.gate.projects.map((p) => ({ project: p.gitlabProjectId, datasetId: p.datasetId || "(all)" })),
       rawProjectsIsList: Array.isArray(raw?.gate?.projects),
