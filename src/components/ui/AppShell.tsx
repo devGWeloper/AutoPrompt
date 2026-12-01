@@ -126,7 +126,7 @@ interface HealthData {
 /** Environment and DB state as two badges at the top bar's right end — where
  * inview keeps its env badge — so what this app is talking to is visible from
  * every screen without a sentence about it. */
-function StatusBadges() {
+export function StatusBadges() {
   const [health, setHealth] = useState<HealthData | null>(null);
   useEffect(() => {
     fetch('/api/health', { cache: 'no-store' })

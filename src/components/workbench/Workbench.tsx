@@ -2,9 +2,9 @@
 
 // 워크벤치 — B 시안(테스트 러너식 3분할)을 실제 실행에 붙인 화면.
 //
-//   왼쪽  : 실행 요약 · 키별 불일치 · 폴더별 케이스 목록
+//   왼쪽  : 실행 조건 폼
 //   가운데: 고른 케이스 하나 (기존 케이스 표의 펼친 모양 그대로)
-//   오른쪽: 실행 조건 폼
+//   오른쪽: 실행 요약 · 키별 불일치 · 폴더별 케이스 목록
 //
 // 실행을 띄우고 스트림에 붙고 취소하는 길은 기존 화면과 같은 훅(useSingleRun ·
 // useCompareRun)이다. 이 파일은 배치만 다르다 — 동작을 따로 두 벌 갖지 않는다.
@@ -24,6 +24,7 @@ import { CaseCompareTable, CompareVerdict } from '@/components/ragas/CompareTabl
 import { ModelPicker } from '@/components/ragas/ModelPicker';
 import { DirectCallResult } from '@/components/ragas/SingleRunPanel';
 import { PlayIcon } from '@/components/ragas/RunSetupToolbar';
+import { LABEL, PaneBody, PaneHeader, Panes, rowCls } from './Panes';
 import { useSingleRun, type SingleRun } from '@/components/ragas/useSingleRun';
 import { manualDetail, useCompareRun, type CompareRun } from '@/components/ragas/useCompareRun';
 import {
@@ -190,7 +191,7 @@ function useOpenLatest(kind: 'single' | 'compare', open: (pick: NonNullable<Retu
   }, []);
 }
 
-// ---- 왼쪽 칸 ---------------------------------------------------------------
+// ---- 결과 칸 ---------------------------------------------------------------
 
 function Dot({ v, title }: { v: Verdict; title?: string }) {
   return (
@@ -244,7 +245,7 @@ function KeyFilter({
   return (
     <div className="border-b border-line px-2 py-2.5">
       <div className="mb-1 flex items-center justify-between px-2">
-        <span className="eyebrow text-muted">키별 불일치</span>
+        <span className={LABEL}>키별 불일치</span>
         {pair && <span className="text-[11px] font-semibold text-muted">A · <span className="text-accent">B</span></span>}
       </div>
       <button type="button" onClick={() => onChange(null)} className={cn(row, value == null ? 'bg-accent-soft text-ink' : 'text-body hover:bg-surface-3')}>
@@ -312,10 +313,10 @@ function CaseTree({
       onClick={() => onPick(it.key)}
       aria-current={cur?.key === it.key}
       className={cn(
-        'grid w-full items-center gap-2 py-[5px] pr-3 text-left transition-colors',
-        flat ? 'pl-3' : 'pl-6',
+        rowCls(cur?.key === it.key),
+        'grid items-center gap-2 py-[5px] pr-3',
+        flat ? 'pl-4' : 'pl-7',
         'grid-cols-[auto_24px_minmax(0,1fr)_auto]',
-        cur?.key === it.key ? 'bg-accent-soft text-ink' : 'text-body hover:bg-surface-3',
       )}
     >
       <span className="flex gap-[3px]">
@@ -415,12 +416,12 @@ function CaseHead({ cur, idx, count, step, pair }: { cur: Item; idx: number; cou
   );
 }
 
-// ---- 오른쪽 칸 --------------------------------------------------------------
+// ---- 실행 조건 칸 --------------------------------------------------------------
 
 function FormBlock({ label, children, className }: { label?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={cn('space-y-1.5', className)}>
-      {label && <div className="eyebrow text-muted">{label}</div>}
+      {label && <div className={LABEL}>{label}</div>}
       {children}
     </div>
   );
@@ -474,26 +475,24 @@ function ManualFields({ message, setMessage, expected, setExpected, wantsExpecte
 
 // ---- 틀 ---------------------------------------------------------------------
 
-function Frame({ left, center, right, status }: { left: ReactNode; center: ReactNode; right: ReactNode; status: ReactNode }) {
+/** 실행 화면의 틀: 왼쪽 실행 조건 → 가운데 고른 케이스 → 오른쪽 결과. 조건을 정해
+ * 돌리면 결과가 오른쪽에 쌓이고, 거기서 고른 케이스가 가운데에 펼쳐진다. */
+function Frame({ form, center, results, status }: { form: ReactNode; center: ReactNode; results: ReactNode; status: ReactNode }) {
   return (
-    <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_28px]">
-      <div className="grid min-h-0 grid-cols-[288px_minmax(0,1fr)_320px] max-lg:grid-cols-[248px_minmax(0,1fr)] max-lg:overflow-auto">
-        <aside className="min-h-0 overflow-auto border-r border-line bg-surface" aria-label="결과">{left}</aside>
-        <section className="min-h-0 min-w-0 overflow-auto px-6 py-5" aria-live="polite">{center}</section>
-        <aside className="min-h-0 overflow-auto border-l border-line bg-surface max-lg:col-span-2 max-lg:border-l-0 max-lg:border-t" aria-label="실행 조건">
-          {right}
-        </aside>
-      </div>
-      <footer className="flex items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line bg-surface px-4 text-xs text-muted">
-        {status}
-      </footer>
-    </div>
+    <Panes
+      left={form}
+      center={<PaneBody className="px-6 py-5">{center}</PaneBody>}
+      right={results}
+      footer={status}
+      leftW={320}
+      rightW={304}
+    />
   );
 }
 
 function SummaryShell({ title, children, actions }: { title: ReactNode; children: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="space-y-1.5 border-b border-line px-4 pb-3 pt-3.5">
+    <div className="space-y-1.5 border-b border-line px-4 pb-3.5 pt-3">
       <div className="truncate text-xs text-muted">{title}</div>
       {children}
       {actions && <div className="flex flex-wrap items-center gap-2 pt-1">{actions}</div>}
@@ -538,8 +537,10 @@ export function SingleWorkbench({ active }: { active: boolean }) {
       ? [s.detail.endpoint_nm, s.detail.node_nm ? `${s.detail.node_nm} · v${s.detail.version_no ?? '—'}` : runTargetLabel(s.detail), datasetNm(s.detail.dataset_id), s.detail.case_type && folderLabel(s.detail.case_type)].filter(Boolean).join(' · ')
       : '아직 실행이 없습니다';
 
-  const left = (
+  const results = (
     <>
+      <PaneHeader title="결과" count={rows.length || undefined} />
+      <PaneBody>
       <SummaryShell
         title={title}
         actions={
@@ -573,6 +574,7 @@ export function SingleWorkbench({ active }: { active: boolean }) {
       </SummaryShell>
       {!running && <KeyFilter items={items} pair={false} value={key} onChange={setKey} />}
       <CaseTree items={visible} pair={false} cur={cur} onPick={(k) => { setSel(k); setView('case'); }} />
+      </PaneBody>
     </>
   );
 
@@ -609,9 +611,10 @@ export function SingleWorkbench({ active }: { active: boolean }) {
     </div>
   );
 
-  const right = (
-    <div className="space-y-4 px-4 py-4">
-      <div className="eyebrow-lg text-ink">실행 조건</div>
+  const form = (
+    <>
+    <PaneHeader title="실행 조건" />
+    <PaneBody className="space-y-4 px-4 py-4">
       <FormBlock label="대상">
         <SegToggle
           value={s.target}
@@ -693,7 +696,8 @@ export function SingleWorkbench({ active }: { active: boolean }) {
           onApply={s.setPickedCases}
         />
       )}
-    </div>
+    </PaneBody>
+    </>
   );
 
   const status = (
@@ -709,7 +713,7 @@ export function SingleWorkbench({ active }: { active: boolean }) {
     </>
   );
 
-  return <Frame left={left} center={center} right={right} status={status} />;
+  return <Frame form={form} center={center} results={results} status={status} />;
 }
 
 // ---- Pair -------------------------------------------------------------------
@@ -748,8 +752,10 @@ export function PairWorkbench({ active }: { active: boolean }) {
     </span>
   );
 
-  const left = (
+  const results = (
     <>
+      <PaneHeader title="결과" count={items.length || undefined} />
+      <PaneBody>
       <SummaryShell
         title={settled || running ? title : '아직 비교가 없습니다'}
         actions={
@@ -796,6 +802,7 @@ export function PairWorkbench({ active }: { active: boolean }) {
       </SummaryShell>
       {!running && <KeyFilter items={items} pair value={key} onChange={setKey} />}
       <CaseTree items={visible} pair cur={cur} onPick={(k) => { setSel(k); setView('case'); }} />
+      </PaneBody>
     </>
   );
 
@@ -845,9 +852,10 @@ export function PairWorkbench({ active }: { active: boolean }) {
     </div>
   );
 
-  const right = (
-    <div className="space-y-4 px-4 py-4">
-      <div className="eyebrow-lg text-ink">실행 조건</div>
+  const form = (
+    <>
+    <PaneHeader title="실행 조건" />
+    <PaneBody className="space-y-4 px-4 py-4">
       <FormBlock label="A · B 로 가를 것">
         <SegToggle
           value={c.mode}
@@ -926,7 +934,8 @@ export function PairWorkbench({ active }: { active: boolean }) {
         )}
         {c.modelErr && <p className="text-caption text-bad">{c.modelErr}</p>}
       </div>
-    </div>
+    </PaneBody>
+    </>
   );
 
   const status = (
@@ -942,5 +951,5 @@ export function PairWorkbench({ active }: { active: boolean }) {
     </>
   );
 
-  return <Frame left={left} center={center} right={right} status={status} />;
+  return <Frame form={form} center={center} results={results} status={status} />;
 }

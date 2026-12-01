@@ -1,0 +1,203 @@
+'use client';
+
+// Records 를 워크벤치 배치로: 기록 목록 | 고른 기록의 결과 | 실행 당시 조건.
+// 목록을 읽고 거르고 지우는 길은 기존 화면과 같은 훅(useRecordsList)이고, 가운데
+// 결과는 기존 상세 화면(RagasRunDetailView · AbCompareView)을 그대로 쓴다.
+
+import { useEffect } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Field';
+import { cn } from '@/lib/cn';
+import { formatModelPair, formatModelSnapshot } from '@/lib/modelSnapshot';
+import { PICKED_CASES, type RagasRunSummary } from '@/lib/types';
+import { DeleteButton } from '@/components/ragas/DatasetsPanel';
+import {
+  API_BASE, AbCompareView, RagasRunDetailView, RUN_TYPE_FILTERS, StatusText, groupType, pct, useRecordsList, type RunGroup,
+} from '@/components/ragas/RecordsPanel';
+import {
+  DownloadIcon, ErrBox, fmt2, fmtDt, folderLabel, runMean, RunDurationTag, runTitleParts, SegToggle, UNSCORED_LABEL,
+} from '@/components/ragas/shared';
+import { MetaList, PaneBody, PaneEmpty, PaneHeader, Panes, rowCls } from './Panes';
+
+const METRIC_NAME: Record<string, string> = { exact_match: '정답 일치' };
+
+/** METRIC_CTN 원문 → 사람이 읽는 목록. '[]' 는 채점하지 않은 실행. */
+function metricText(raw: string | null): string {
+  if (!raw) return '—';
+  try {
+    const list = JSON.parse(raw);
+    if (Array.isArray(list)) return list.length ? list.map((m) => METRIC_NAME[m] ?? m).join(', ') : UNSCORED_LABEL;
+  } catch { /* 원문 그대로 */ }
+  return raw;
+}
+
+/** 목록 오른쪽 점수 — 정답 일치가 있으면 그 비율, 없으면 RAGAS 평균. */
+function scoreOf(r: RagasRunSummary): string | null {
+  if (r.exact_match != null) return pct(r.exact_match);
+  const m = runMean(r);
+  return m != null ? fmt2(m) : null;
+}
+
+const keyOf = (g: RunGroup) => (g.kind === 'single' ? `s_${g.run.ragas_run_id}` : `ab_${g.groupId}`);
+
+function RecordRow({ g, on, onPick }: { g: RunGroup; on: boolean; onPick: () => void }) {
+  const head = g.kind === 'single' ? g.run : g.a;
+  const t = g.kind === 'single' ? runTitleParts(g.run) : runTitleParts(g.a, g.b);
+  const sa = scoreOf(head);
+  const sb = g.kind === 'ab' ? scoreOf(g.b) : null;
+  const bad = head.status !== 'DONE' || (g.kind === 'ab' && g.b.status !== 'DONE');
+  return (
+    <button type="button" onClick={onPick} className={cn(rowCls(on), 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-b border-line px-4 py-2.5')}>
+      <span className="truncate text-sm font-medium text-ink" title={t.apiHint ?? t.api}>{t.api}</span>
+      <span className="text-right text-sm font-semibold tabular-nums text-ink">
+        {g.kind === 'ab' ? (
+          <>{sa ?? '—'}<span className="font-normal text-muted-soft"> → </span><span className="text-accent">{sb ?? '—'}</span></>
+        ) : (
+          sa ?? <span className="text-xs font-normal text-muted-soft">{t.unscored ? UNSCORED_LABEL : '—'}</span>
+        )}
+      </span>
+      <span className="truncate text-xs text-muted" title={t.changeHint ?? t.change}>
+        {[t.change, [t.scope, t.count].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
+      </span>
+      <span className="text-right text-[11.5px] tabular-nums text-muted-soft">{fmtDt(head.created_dt)}</span>
+      <span className="col-span-2 flex items-center gap-2 text-[11.5px]">
+        <span className={g.kind === 'ab' ? 'font-semibold text-chroma-purple' : 'font-semibold text-accent'}>{g.kind === 'ab' ? 'Pair' : 'Single'}</span>
+        {bad && <StatusText s={g.kind === 'ab' && g.a.status !== g.b.status ? `${g.a.status}/${g.b.status}` : head.status} />}
+      </span>
+    </button>
+  );
+}
+
+export default function RecordsWorkbench() {
+  const r = useRecordsList();
+  const { groups, paged, selectedGroup, setSelectedKey, curPage, pageCount, setPage } = r;
+
+  // 고른 것이 없으면 맨 위 기록을 연다 — 빈 가운데 칸보다 방금 돌린 실행이 낫다.
+  useEffect(() => {
+    if (!selectedGroup && paged[0]) setSelectedKey(keyOf(paged[0]));
+  }, [selectedGroup, paged, setSelectedKey]);
+
+  const left = (
+    <>
+      <PaneHeader title="실행 기록" count={groups.length} actions={<Button variant="ghost" size="sm" onClick={r.reload}>새로고침</Button>} />
+      <div className="shrink-0 space-y-2 border-b border-line px-4 py-2.5">
+        <SegToggle value={r.filter} onChange={r.setFilter} options={RUN_TYPE_FILTERS} />
+        <Input value={r.query} onChange={(e) => r.setQuery(e.target.value)} placeholder="노드 · 데이터셋 · 모델 · 질문 검색" className="h-8 w-full text-xs" />
+        <div className="flex items-center gap-1 text-xs text-muted">
+          <span className="mr-1">정렬</span>
+          {([['created', '실행 시각'], ['avg', '점수']] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => r.toggleSort(k)}
+              className={cn('rounded-[6px] px-2 py-0.5 transition-colors', r.sort.key === k ? 'bg-surface-3 font-semibold text-ink' : 'hover:text-ink')}
+            >
+              {label}{r.sort.key === k && (r.sort.dir === 'desc' ? ' ↓' : ' ↑')}
+            </button>
+          ))}
+        </div>
+      </div>
+      <PaneBody>
+        {r.delErr && <div className="p-3"><ErrBox msg={r.delErr} /></div>}
+        {paged.map((g) => (
+          <RecordRow key={keyOf(g)} g={g} on={selectedGroup != null && keyOf(selectedGroup) === keyOf(g)} onPick={() => setSelectedKey(keyOf(g))} />
+        ))}
+        {groups.length === 0 && <PaneEmpty>{r.query ? '검색 결과가 없습니다' : '아직 실행 기록이 없습니다'}</PaneEmpty>}
+      </PaneBody>
+      {pageCount > 1 && (
+        <div className="flex shrink-0 items-center justify-between border-t border-line px-4 py-2 text-xs text-muted">
+          <Button variant="ghost" size="sm" disabled={curPage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>이전</Button>
+          <span className="tabular-nums">{curPage + 1} / {pageCount}</span>
+          <Button variant="ghost" size="sm" disabled={curPage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}>다음</Button>
+        </div>
+      )}
+    </>
+  );
+
+  const g = selectedGroup;
+  const csvHref = g
+    ? g.kind === 'single'
+      ? `${API_BASE}/ragas-runs/${g.run.ragas_run_id}/export?fmt=csv`
+      : `${API_BASE}/ragas-runs/ab/${g.groupId}/export?fmt=csv`
+    : '';
+  const remove = () => {
+    if (!g) return;
+    if (g.kind === 'single') void r.del(g.run.ragas_run_id);
+    else void r.delPair([g.a.ragas_run_id, g.b.ragas_run_id], g.groupId);
+  };
+
+  const center = g ? (
+    <>
+      <PaneHeader
+        className="bg-surface"
+        title={(() => { const t = g.kind === 'single' ? runTitleParts(g.run) : runTitleParts(g.a, g.b); return t.api; })()}
+        count={g.kind === 'single' ? `#${g.run.ragas_run_id}` : `#${g.a.ragas_run_id} · #${g.b.ragas_run_id}`}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" disabled={r.selectedIndex <= 0} onClick={r.handlePrevGroup} title="이전 기록">이전</Button>
+            <Button variant="ghost" size="sm" disabled={r.selectedIndex >= groups.length - 1} onClick={r.handleNextGroup} title="다음 기록">다음</Button>
+            <a href={csvHref} className="inline-flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[13px] text-body transition-colors hover:bg-surface-3 hover:text-ink">
+              <DownloadIcon /> CSV
+            </a>
+          </>
+        }
+      />
+      <PaneBody className="space-y-4 px-6 py-5">
+        {g.kind === 'single' ? (
+          <RagasRunDetailView key={g.run.ragas_run_id} ragasId={g.run.ragas_run_id} manual={g.run.is_manual} />
+        ) : (
+          <AbCompareView key={g.groupId} aId={g.a.ragas_run_id} bId={g.b.ragas_run_id} manual={g.a.is_manual} />
+        )}
+      </PaneBody>
+    </>
+  ) : (
+    <PaneEmpty>왼쪽에서 기록을 고르세요</PaneEmpty>
+  );
+
+  const right = (
+    <>
+      <PaneHeader title="실행 당시 조건" />
+      <PaneBody className="space-y-5 px-4 py-4">
+        {g ? (
+          <>
+            <Conditions g={g} />
+            <div className="border-t border-line pt-4">
+              <DeleteButton label={g.kind === 'single' ? '이 기록 삭제' : '이 비교 기록 삭제'} onConfirm={remove} />
+            </div>
+          </>
+        ) : (
+          <PaneEmpty>—</PaneEmpty>
+        )}
+      </PaneBody>
+    </>
+  );
+
+  return <Panes left={left} center={center} right={right} leftW={320} rightW={300} />;
+}
+
+/** 그 실행이 무엇으로 돌았나. 한 쌍이면 갈린 값만 'A vs B' 로 — 같은 값은 한 번. */
+function Conditions({ g }: { g: RunGroup }) {
+  const a = g.kind === 'single' ? g.run : g.a;
+  const b = g.kind === 'ab' ? g.b : null;
+  const t = runTitleParts(a, b);
+  const scope = a.is_manual
+    ? '직접 입력'
+    : [a.dataset_nm, a.case_type && (a.case_type === PICKED_CASES ? '선택한 케이스' : folderLabel(a.case_type)), t.count].filter(Boolean).join(' · ');
+  const models = b ? formatModelPair(a.model_snapshot, b.model_snapshot) : formatModelSnapshot(a.model_snapshot);
+  return (
+    <MetaList
+      rows={[
+        ['종류', groupType(g) === 'compare' ? 'Pair Run' : 'Single Run'],
+        ['상태', b && a.status !== b.status ? `${a.status} / ${b.status}` : a.status],
+        ['Agent', <span key="api" title={t.apiHint ?? undefined}>{t.api}</span>],
+        ['바꾼 것', <span key="ch" title={t.changeHint ?? undefined}>{t.change}</span>],
+        ['모델', models ? <span key="m" className="font-mono text-xs">{models}</span> : 'As-is'],
+        ['입력', <span key="in">{scope}{!a.is_manual && a.dataset_desc && <span className="mt-0.5 block text-xs text-muted">{a.dataset_desc}</span>}</span>],
+        ['채점', metricText(a.metrics)],
+        ['Engine', a.engine ?? '—'],
+        ['실행 시각', <span key="t" className="tabular-nums">{fmtDt(a.created_dt)}</span>],
+        ['소요', <RunDurationTag key="d" runs={b ? [a, b] : [a]} className="!items-start" />],
+      ]}
+    />
+  );
+}

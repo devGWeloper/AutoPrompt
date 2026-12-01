@@ -1,18 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/ui/AppShell';
 import PageHeader from '@/components/ui/PageHeader';
 import Modal from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Input, Textarea } from '@/components/ui/Field';
-import { ModelSelect } from '@/components/ui/ModelSelect';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { SHELL } from '@/lib/layout';
-import type { FlowCurrent, FlowNode, PromptVersionDetail } from '@/lib/types';
+import type { FlowCurrent, FlowNode } from '@/lib/types';
+import { NewNodeModal } from '@/components/prompts/PromptParts';
 
 export default function NodesPage() {
   const router = useRouter();
@@ -124,95 +123,3 @@ export default function NodesPage() {
   );
 }
 
-function NewNodeModal({
-  existing,
-  onClose,
-  onCreated,
-}: {
-  existing: string[];
-  onClose: () => void;
-  onCreated: (nodeNm: string) => void;
-}) {
-  const [nodeNm, setNodeNm] = useState('');
-  const [system, setSystem] = useState('');
-  const [user, setUser] = useState('');
-  const [model, setModel] = useState('');
-  const [summary, setSummary] = useState('');
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const duplicate = useMemo(
-    () => existing.includes(nodeNm.trim()),
-    [existing, nodeNm],
-  );
-  const valid = useMemo(
-    () => nodeNm.trim() && !duplicate && (system.trim() || user.trim()) && summary.trim() && reason.trim(),
-    [nodeNm, duplicate, system, user, summary, reason],
-  );
-
-  async function save() {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api.post<PromptVersionDetail>('/nodes', {
-        node_nm: nodeNm.trim(),
-        system_prompt: system,
-        user_prompt: user,
-        model_nm: model.trim() || null,
-        change_summary: summary,
-        change_reason: reason,
-      });
-      onCreated(nodeNm.trim());
-    } catch (e) {
-      setErr(e instanceof ApiError ? JSON.stringify(e.detail) : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal
-      open
-      title="New node"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={!valid || busy}>Create</Button>
-        </>
-      }
-    >
-      {err && <div className="mb-3 rounded-sm border border-bad-line bg-bad-soft px-3 py-2 text-xs text-bad">{err}</div>}
-      <label className="mb-3 block">
-        <span className="text-sm font-medium text-ink">Node name (NODE_NM) *</span>
-        <Input value={nodeNm} onChange={(e) => setNodeNm(e.target.value)} placeholder="e.g. router" className="mt-1 w-full font-mono" />
-        {duplicate && <span className="mt-1 block text-xs text-bad">This node name already exists.</span>}
-      </label>
-      <label className="mb-3 block">
-        <span className="text-sm font-medium text-ink">Model</span>
-        <ModelSelect value={model} onChange={setModel} className="mt-1 w-full" />
-      </label>
-      <label className="mb-3 block">
-        <span className="text-sm font-medium text-ink">System prompt</span>
-        <Textarea value={system} onChange={(e) => setSystem(e.target.value)} rows={7} className="mt-1 w-full font-mono" />
-      </label>
-      <label className="mb-3 block">
-        <span className="text-sm font-medium text-ink">
-          User prompt
-        </span>
-        <Textarea value={user} onChange={(e) => setUser(e.target.value)} rows={6} placeholder={'{{name}}'} className="mt-1 w-full font-mono" />
-      </label>
-      <div className="grid grid-cols-2 gap-3">
-        <label className="block">
-          <span className="text-sm font-medium text-ink">Change summary *</span>
-          <Input value={summary} onChange={(e) => setSummary(e.target.value)} className="mt-1 w-full" />
-        </label>
-        <label className="block">
-          <span className="text-sm font-medium text-ink">Change reason *</span>
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 w-full" />
-        </label>
-      </div>
-    </Modal>
-  );
-}

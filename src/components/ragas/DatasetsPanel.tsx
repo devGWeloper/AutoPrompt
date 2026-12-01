@@ -25,17 +25,17 @@ const FOLDER_ROW =
   'flex w-full items-center gap-2 rounded-sm py-1.5 pl-7 pr-2.5 text-left text-[13px] transition-colors';
 const FOLDER_ON = 'bg-surface-3 font-medium text-ink';
 const FOLDER_OFF = 'text-muted hover:bg-surface-2 hover:text-ink';
-const DEL_FOLDER_TITLE = '폴더 삭제 — 케이스는 폴더 없음 으로 남습니다';
+export const DEL_FOLDER_TITLE = '폴더 삭제 — 케이스는 폴더 없음 으로 남습니다';
 
 /** A value that is on cases but has no folder: a CSV brought it in. Making a
  * folder of that name adopts those cases, which is why it is listed at all. */
-function strayTitle(c: DatasetCategory): string | undefined {
+export function strayTitle(c: DatasetCategory): string | undefined {
   return c.type_id === null && c.type_cd !== UNFILED ? '폴더로 등록되지 않은 값' : undefined;
 }
 
 /** Row selection checkbox. indeterminate is a DOM property, not an attribute,
  * so it is set through the ref. */
-function PickBox({
+export function PickBox({
   checked, indeterminate, onChange, label,
 }: { checked: boolean; indeterminate?: boolean; onChange: () => void; label: string }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -54,7 +54,7 @@ function PickBox({
   );
 }
 
-function FieldsEditor({
+export function FieldsEditor({
   value, onChange, autoFocus, categories,
 }: { value: Fields; onChange: (f: Fields) => void; autoFocus?: boolean; categories: string[] }) {
   const set = (patch: Partial<Fields>) => onChange({ ...value, ...patch });
@@ -132,7 +132,7 @@ function FieldsEditor({
 }
 
 /** Delete button that asks once, in place — no modal, no accidental cascade. */
-function DeleteButton({ label, onConfirm, className }: { label: string; onConfirm: () => void; className?: string }) {
+export function DeleteButton({ label, onConfirm, className }: { label: string; onConfirm: () => void; className?: string }) {
   const [armed, setArmed] = useArmed();
   if (!armed) {
     return (
@@ -149,7 +149,7 @@ function DeleteButton({ label, onConfirm, className }: { label: string; onConfir
 
 /** Quiet icon button for the row actions in the narrow dataset list, where the
  * text buttons had to cover the name to fit. */
-function IconBtn({
+export function IconBtn({
   title, onClick, danger, children,
 }: { title: string; onClick: () => void; danger?: boolean; children: ReactNode }) {
   return (
@@ -170,7 +170,7 @@ function IconBtn({
 
 /** Same arm-then-confirm contract as DeleteButton, as a single icon: armed turns
  * red and the second click commits. */
-function IconDelete({ title, onConfirm }: { title: string; onConfirm: () => void }) {
+export function IconDelete({ title, onConfirm }: { title: string; onConfirm: () => void }) {
   const [armed, setArmed] = useArmed();
   return (
     <IconBtn
@@ -183,9 +183,54 @@ function IconDelete({ title, onConfirm }: { title: string; onConfirm: () => void
   );
 }
 
+/** 결과가 화면에서 사라지는 작업(이동 · 삭제 · 올리기)을 잠깐 알리는 줄. 되돌리기가 있으면
+ * 그 자리에서 물린다. 마우스를 올려 두면 사라지지 않는다. */
+export function UndoToast({ toast, busy, setToast, setToastHover }: {
+  toast: { text: string; undo?: () => void } | null;
+  busy: boolean;
+  setToast: (t: null) => void;
+  setToastHover: (v: boolean) => void;
+}) {
+  if (!toast) return null;
+  return (
+    <div
+      role="status"
+      onMouseEnter={() => setToastHover(true)}
+      onMouseLeave={() => setToastHover(false)}
+      className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-md border border-line bg-surface py-2.5 pl-3.5 pr-2 text-sm text-ink shadow-modal"
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0 text-ok">
+        <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M5.25 8.25 7.1 10l3.65-4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span className="min-w-0 truncate pr-1.5">{toast.text}</span>
+      {toast.undo && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={toast.undo}
+          className="shrink-0 rounded-sm border-l border-line px-2.5 py-0.5 text-[13px] font-medium text-accent transition-colors hover:text-accent-deep disabled:opacity-50"
+        >
+          되돌리기
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label="닫기"
+        onClick={() => setToast(null)}
+        className="shrink-0 rounded-full p-1 text-muted-soft transition-colors hover:bg-surface-3 hover:text-ink"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 // ---- panel -----------------------------------------------------------------
 
-export default function DatasetsPanel() {
+export function useDatasetsWorkspace() {
   const { datasets, reload } = useFlowDatasets();
   const [selDataset, setSelDataset] = useState<number | null>(null);
   // The selected dataset's folders, with case counts. The sidebar renders them
@@ -663,6 +708,185 @@ export default function DatasetsPanel() {
     reload();
     if (selDataset != null && !(selected?.description ?? '').trim()) autoPurpose(selDataset);
   }
+
+
+  return {
+    datasets,
+    reload,
+    selDataset,
+    setSelDataset,
+    cats,
+    setCats,
+    reloadCats,
+    folder,
+    setFolder,
+    newFolder,
+    setNewFolder,
+    folderEditId,
+    setFolderEditId,
+    folderVal,
+    setFolderVal,
+    cases,
+    setCases,
+    loading,
+    setLoading,
+    newName,
+    setNewName,
+    newDesc,
+    setNewDesc,
+    creating,
+    setCreating,
+    error,
+    setError,
+    toast,
+    setToast,
+    toastHover,
+    setToastHover,
+    query,
+    setQuery,
+    adding,
+    setAdding,
+    draft,
+    setDraft,
+    editId,
+    setEditId,
+    edit,
+    setEdit,
+    renameId,
+    setRenameId,
+    renameVal,
+    setRenameVal,
+    descVal,
+    setDescVal,
+    suggesting,
+    setSuggesting,
+    busy,
+    setBusy,
+    importing,
+    setImporting,
+    picked,
+    setPicked,
+    cancelFolder,
+    selected,
+    loadCases,
+    folders,
+    folderNames,
+    rows,
+    groups,
+    inFolder,
+    noGt,
+    noPurpose,
+    pickedRows,
+    pickedWithPurpose,
+    allPicked,
+    selecting,
+    pickReveal,
+    togglePick,
+    downloadCases,
+    guard,
+    addFolder,
+    renameFolder,
+    delFolder,
+    createDataset,
+    saveDataset,
+    suggestPurpose,
+    autoPurpose,
+    delDataset,
+    addCase,
+    saveCase,
+    delCase,
+    delPicked,
+    movePicked,
+    clearPurposes,
+    restorePurposes,
+    fillPurposes,
+    duplicate,
+    openEdit,
+    onImported,
+  };
+}
+
+export default function DatasetsPanel() {
+  const {
+    datasets,
+    selDataset,
+    setSelDataset,
+    cats,
+    folder,
+    setFolder,
+    newFolder,
+    setNewFolder,
+    folderEditId,
+    setFolderEditId,
+    folderVal,
+    setFolderVal,
+    cases,
+    loading,
+    newName,
+    setNewName,
+    newDesc,
+    setNewDesc,
+    creating,
+    setCreating,
+    error,
+    toast,
+    setToast,
+    setToastHover,
+    query,
+    setQuery,
+    adding,
+    setAdding,
+    draft,
+    setDraft,
+    editId,
+    setEditId,
+    edit,
+    setEdit,
+    renameId,
+    setRenameId,
+    renameVal,
+    setRenameVal,
+    descVal,
+    setDescVal,
+    suggesting,
+    busy,
+    importing,
+    setImporting,
+    picked,
+    setPicked,
+    cancelFolder,
+    selected,
+    folderNames,
+    rows,
+    groups,
+    inFolder,
+    noGt,
+    noPurpose,
+    pickedRows,
+    pickedWithPurpose,
+    allPicked,
+    selecting,
+    pickReveal,
+    togglePick,
+    downloadCases,
+    addFolder,
+    renameFolder,
+    delFolder,
+    createDataset,
+    saveDataset,
+    suggestPurpose,
+    delDataset,
+    addCase,
+    saveCase,
+    delCase,
+    delPicked,
+    movePicked,
+    clearPurposes,
+    fillPurposes,
+    duplicate,
+    openEdit,
+    onImported,
+  } = useDatasetsWorkspace();
 
   return (
     <div className="space-y-5">
@@ -1180,40 +1404,7 @@ export default function DatasetsPanel() {
         </Card>
       </div>
 
-      {toast && (
-        <div
-          role="status"
-          onMouseEnter={() => setToastHover(true)}
-          onMouseLeave={() => setToastHover(false)}
-          className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-md border border-line bg-surface py-2.5 pl-3.5 pr-2 text-sm text-ink shadow-modal"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0 text-ok">
-            <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
-            <path d="M5.25 8.25 7.1 10l3.65-4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span className="min-w-0 truncate pr-1.5">{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={toast.undo}
-              className="shrink-0 rounded-sm border-l border-line px-2.5 py-0.5 text-[13px] font-medium text-accent transition-colors hover:text-accent-deep disabled:opacity-50"
-            >
-              되돌리기
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label="닫기"
-            onClick={() => setToast(null)}
-            className="shrink-0 rounded-full p-1 text-muted-soft transition-colors hover:bg-surface-3 hover:text-ink"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      )}
+      <UndoToast toast={toast} busy={busy} setToast={setToast} setToastHover={setToastHover} />
 
       {importing && selected && (
         <CaseImportModal

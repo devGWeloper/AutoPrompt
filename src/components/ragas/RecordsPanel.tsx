@@ -24,13 +24,13 @@ import {
 } from './shared';
 import RerunButton from './RerunButton';
 
-const API_BASE = '/api';
+export const API_BASE = '/api';
 
-type RunGroup =
+export type RunGroup =
   | { kind: 'single'; run: RagasRunSummary }
   | { kind: 'ab'; groupId: number; a: RagasRunSummary; b: RagasRunSummary };
 
-function groupRuns(runs: RagasRunSummary[]): RunGroup[] {
+export function groupRuns(runs: RagasRunSummary[]): RunGroup[] {
   const groups: RunGroup[] = [];
   const seen = new Set<number>();
   for (const r of runs) {
@@ -49,13 +49,13 @@ function groupRuns(runs: RagasRunSummary[]): RunGroup[] {
 
 // Records-tab type filter: an A/B pair is 'compare', everything else (dataset
 // or manual, scored or not) is a 'single' run.
-type RunTypeFilter = 'all' | 'single' | 'compare';
-const RUN_TYPE_FILTERS: { id: RunTypeFilter; label: string }[] = [
+export type RunTypeFilter = 'all' | 'single' | 'compare';
+export const RUN_TYPE_FILTERS: { id: RunTypeFilter; label: string }[] = [
   { id: 'all', label: '전체' },
   { id: 'single', label: 'Single Run' },
   { id: 'compare', label: 'Pair Run' },
 ];
-function groupType(g: RunGroup): Exclude<RunTypeFilter, 'all'> {
+export function groupType(g: RunGroup): Exclude<RunTypeFilter, 'all'> {
   return g.kind === 'ab' ? 'compare' : 'single';
 }
 
@@ -67,7 +67,7 @@ const RUNS_PAGE_SIZE = 20; // rows per Records page
  * 글자가 이미 DONE/FAILED 라고 말하고, 그 옆의 색점은 같은 말을 한 번 더 한다.
  * FAILED red (wins in mixed pair states like DONE/FAILED), DONE green,
  * everything else (RUNNING/CANCELLED…) muted. */
-function StatusText({ s }: { s: string }) {
+export function StatusText({ s }: { s: string }) {
   const tone = s.includes('FAILED') ? 'bad' : s.includes('DONE') ? 'ok' : 'neutral';
   return <Badge tone={tone}>{s}</Badge>;
 }
@@ -75,7 +75,7 @@ function StatusText({ s }: { s: string }) {
 /** Run-type label — plain colored text (badges read too heavy at this density):
  * Single blue, Compare purple — the same two stops of the chromatic palette
  * that key those two sections in the tab header. */
-function TypeText({ t }: { t: Exclude<RunTypeFilter, 'all'> }) {
+export function TypeText({ t }: { t: Exclude<RunTypeFilter, 'all'> }) {
   return (
     <span className={cn('text-xs font-semibold', t === 'compare' ? 'text-chroma-purple' : 'text-accent')}>
       {t === 'compare' ? 'Pair Run' : 'Single Run'}
@@ -198,7 +198,7 @@ function SortTH({
   );
 }
 
-const pct = (v: number | null | undefined) => (v != null ? `${Math.round(Number(v) * 100)}%` : '—');
+export const pct = (v: number | null | undefined) => (v != null ? `${Math.round(Number(v) * 100)}%` : '—');
 
 /** 점수가 없을 때 그 자리에 서는 말. 채점을 끄고 돌린 실행과, 채점을 켰는데
  * 점수가 안 나온 실행(실패·진행 중)은 다른 사건이라 다르게 적는다. */
@@ -283,7 +283,7 @@ function AvgCell({
   );
 }
 
-export default function RecordsPanel() {
+export function useRecordsList() {
   const [ragas, setRagas] = useState<RagasRunSummary[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [filter, setFilter] = useState<RunTypeFilter>('all');
@@ -389,6 +389,68 @@ export default function RecordsPanel() {
       setSelectedKey(getGroupKey(groups[selectedIndex + 1]));
     }
   };
+
+
+  return {
+    ragas,
+    setRagas,
+    selectedKey,
+    setSelectedKey,
+    filter,
+    setFilter,
+    sort,
+    setSort,
+    query,
+    setQuery,
+    page,
+    setPage,
+    reload,
+    delErr,
+    setDelErr,
+    del,
+    delPair,
+    toggleSort,
+    sortVal,
+    q,
+    matches,
+    groups,
+    pageCount,
+    curPage,
+    paged,
+    getGroupKey,
+    selectedIndex,
+    selectedGroup,
+    handlePrevGroup,
+    handleNextGroup,
+  };
+}
+
+export default function RecordsPanel() {
+  const {
+    ragas,
+    selectedKey,
+    setSelectedKey,
+    filter,
+    setFilter,
+    sort,
+    query,
+    setQuery,
+    setPage,
+    reload,
+    delErr,
+    del,
+    delPair,
+    toggleSort,
+    groups,
+    pageCount,
+    curPage,
+    paged,
+    getGroupKey,
+    selectedIndex,
+    selectedGroup,
+    handlePrevGroup,
+    handleNextGroup,
+  } = useRecordsList();
 
   return (
     <>
@@ -806,7 +868,7 @@ function RunsPager({
   );
 }
 
-function AbCompareView({ aId, bId, manual }: { aId: number; bId: number; manual?: boolean }) {
+export function AbCompareView({ aId, bId, manual }: { aId: number; bId: number; manual?: boolean }) {
   const [a, setA] = useState<RagasRunDetail | null>(null);
   const [b, setB] = useState<RagasRunDetail | null>(null);
   const picking = usePickedCases(aId);
@@ -861,7 +923,7 @@ function rowsFromRun(d: RagasRunDetail): Fields[] {
   return d.results.map(rowFromResult).filter((f) => f.question);
 }
 
-function RagasRunDetailView({ ragasId, manual }: { ragasId: number; manual?: boolean }) {
+export function RagasRunDetailView({ ragasId, manual }: { ragasId: number; manual?: boolean }) {
   const [detail, setDetail] = useState<RagasRunDetail | null>(null);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
