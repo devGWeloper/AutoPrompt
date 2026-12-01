@@ -70,7 +70,7 @@ export default function PromptWorkbench() {
 
   const left = (
     <>
-      <PaneHeader title="노드" count={nodes.length} actions={<Button variant="ghost" size="sm" onClick={() => setNewNode(true)}>새 노드</Button>} />
+      <PaneHeader title="노드" count={nodes.length} actions={<Button variant="secondary" size="sm" onClick={() => setNewNode(true)}>새 노드</Button>} />
       <PaneBody className="py-1.5">
         {nodes.map((n) => {
           const on = n.node_nm === nodeNm;

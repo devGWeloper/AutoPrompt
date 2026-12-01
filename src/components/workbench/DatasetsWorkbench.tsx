@@ -41,7 +41,7 @@ export default function DatasetsWorkbench() {
       <PaneHeader
         title="데이터셋"
         count={datasets.length}
-        actions={<Button variant="ghost" size="sm" onClick={startCreate}>{w.creating ? '취소' : '새로 만들기'}</Button>}
+        actions={<Button variant="secondary" size="sm" onClick={startCreate}>{w.creating ? '취소' : '새로 만들기'}</Button>}
       />
       <PaneBody className="py-1.5">
         {w.creating && (
@@ -63,7 +63,7 @@ export default function DatasetsWorkbench() {
               className="w-full text-xs"
             />
             <div className="flex justify-end gap-1">
-              <Button variant="ghost" size="sm" onClick={cancelCreate}>취소</Button>
+              <Button variant="secondary" size="sm" onClick={cancelCreate}>취소</Button>
               <Button variant="secondary" size="sm" disabled={busy || !w.newName.trim()} onClick={w.createDataset}>만들기</Button>
             </div>
           </div>
@@ -92,7 +92,7 @@ export default function DatasetsWorkbench() {
                 />
                 <div className="flex items-center gap-1">
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     disabled={busy || w.suggesting}
                     onClick={() => w.suggestPurpose(d.dataset_id)}
@@ -101,7 +101,7 @@ export default function DatasetsWorkbench() {
                     {w.suggesting ? '요약 중…' : 'LLM 요약'}
                   </Button>
                   <span className="flex-1" />
-                  <Button variant="ghost" size="sm" onClick={() => w.setRenameId(null)}>취소</Button>
+                  <Button variant="secondary" size="sm" onClick={() => w.setRenameId(null)}>취소</Button>
                   <Button variant="secondary" size="sm" disabled={busy} onClick={() => w.saveDataset(d.dataset_id)}>저장</Button>
                 </div>
               </div>
@@ -210,9 +210,9 @@ export default function DatasetsWorkbench() {
         count={`${inFolder.length}건`}
         actions={
           <>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => w.setImporting(true)}>올리기</Button>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => w.setImporting(true)}>올리기</Button>
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
               disabled={inFolder.length === 0}
               onClick={() => w.downloadCases(inFolder, folder === null ? null : folderLabel(folder))}
@@ -246,17 +246,17 @@ export default function DatasetsWorkbench() {
                 {folderNames.map((f) => <option key={f} value={f}>{f}</option>)}
                 <option value={UNFILED}>폴더 없음</option>
               </Select>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => w.fillPurposes(pickedRows.map((r) => r.c.case_id))} title="고른 데이터의 목적을 다시 짓습니다 — 이미 적힌 것도 덮습니다">
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => w.fillPurposes(pickedRows.map((r) => r.c.case_id))} title="고른 데이터의 목적을 다시 짓습니다 — 이미 적힌 것도 덮습니다">
                 목적 채우기
               </Button>
               {pickedWithPurpose.length > 0 && (
-                <Button variant="ghost" size="sm" disabled={busy} onClick={() => w.clearPurposes(pickedWithPurpose)} title="고른 데이터의 목적을 지웁니다">
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => w.clearPurposes(pickedWithPurpose)} title="고른 데이터의 목적을 지웁니다">
                   목적 지우기 <span className="tabular-nums text-muted">{pickedWithPurpose.length}</span>
                 </Button>
               )}
-              <Button variant="ghost" size="sm" onClick={() => w.downloadCases(pickedRows.map((r) => r.c), `선택${pickedRows.length}건`)}>내려받기</Button>
+              <Button variant="secondary" size="sm" onClick={() => w.downloadCases(pickedRows.map((r) => r.c), `선택${pickedRows.length}건`)}>내려받기</Button>
               <DeleteButton label={`${pickedRows.length}건 삭제`} onConfirm={w.delPicked} />
-              <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>해제</Button>
+              <Button variant="secondary" size="sm" onClick={() => setPicked(new Set())}>해제</Button>
             </span>
           </div>
         ) : (
@@ -265,7 +265,7 @@ export default function DatasetsWorkbench() {
             {noGt > 0 && <span className="rounded-sm bg-surface-3 px-1.5 py-px text-[11.5px] text-muted">정답 없음 {noGt}</span>}
             {inFolder.length > 0 && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 className="ml-auto"
                 disabled={busy}
@@ -347,22 +347,22 @@ export default function DatasetsWorkbench() {
   // ---- 오른쪽: 고른 케이스 / 새 케이스 ------------------------------------------
   const right = adding ? (
     <>
-      <PaneHeader title="케이스 추가" actions={<Button variant="ghost" size="sm" onClick={() => { setDraft(EMPTY); setAdding(false); }}>닫기</Button>} />
+      <PaneHeader title="케이스 추가" actions={<Button variant="secondary" size="sm" onClick={() => { setDraft(EMPTY); setAdding(false); }}>닫기</Button>} />
       <PaneBody className="space-y-4 px-4 py-4">
         <FieldsEditor value={draft} onChange={setDraft} autoFocus categories={folderNames} />
         <div className="flex justify-end gap-2 border-t border-line pt-3">
-          <Button variant="ghost" size="sm" onClick={() => { setDraft(EMPTY); setAdding(false); }}>취소</Button>
+          <Button variant="secondary" size="sm" onClick={() => { setDraft(EMPTY); setAdding(false); }}>취소</Button>
           <Button size="sm" disabled={!draft.question.trim() || busy} onClick={w.addCase}>추가</Button>
         </div>
       </PaneBody>
     </>
   ) : editRow ? (
     <>
-      <PaneHeader title={<>케이스 <span className="tabular-nums text-muted">#{editRow.n}</span></>} actions={<Button variant="ghost" size="sm" onClick={() => setEditId(null)}>닫기</Button>} />
+      <PaneHeader title={<>케이스 <span className="tabular-nums text-muted">#{editRow.n}</span></>} actions={<Button variant="secondary" size="sm" onClick={() => setEditId(null)}>닫기</Button>} />
       <PaneBody className="space-y-4 px-4 py-4">
         <FieldsEditor value={edit} onChange={setEdit} categories={folderNames} />
         <div className="flex items-center gap-2 border-t border-line pt-3">
-          <Button variant="ghost" size="sm" onClick={() => w.duplicate(editRow.c)} title="이 케이스를 새 케이스 칸에 복사합니다">복제</Button>
+          <Button variant="secondary" size="sm" onClick={() => w.duplicate(editRow.c)} title="이 케이스를 새 케이스 칸에 복사합니다">복제</Button>
           <DeleteButton label="삭제" onConfirm={() => w.delCase(editRow.c.case_id)} />
           <Button size="sm" className="ml-auto" disabled={!edit.question.trim() || busy} onClick={() => w.saveCase(editRow.c.case_id)}>저장</Button>
         </div>

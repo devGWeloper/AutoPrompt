@@ -78,7 +78,7 @@ export default function RecordsWorkbench() {
 
   const left = (
     <>
-      <PaneHeader title="실행 기록" count={groups.length} actions={<Button variant="ghost" size="sm" onClick={r.reload}>새로고침</Button>} />
+      <PaneHeader title="실행 기록" count={groups.length} actions={<Button variant="secondary" size="sm" onClick={r.reload}>새로고침</Button>} />
       <div className="shrink-0 space-y-2 border-b border-line px-4 py-2.5">
         <SegToggle value={r.filter} onChange={r.setFilter} options={RUN_TYPE_FILTERS} />
         <Input value={r.query} onChange={(e) => r.setQuery(e.target.value)} placeholder="노드 · 데이터셋 · 모델 · 질문 검색" className="h-8 w-full text-xs" />
@@ -105,9 +105,9 @@ export default function RecordsWorkbench() {
       </PaneBody>
       {pageCount > 1 && (
         <div className="flex shrink-0 items-center justify-between border-t border-line px-4 py-2 text-xs text-muted">
-          <Button variant="ghost" size="sm" disabled={curPage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>이전</Button>
+          <Button variant="secondary" size="sm" disabled={curPage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>이전</Button>
           <span className="tabular-nums">{curPage + 1} / {pageCount}</span>
-          <Button variant="ghost" size="sm" disabled={curPage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}>다음</Button>
+          <Button variant="secondary" size="sm" disabled={curPage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}>다음</Button>
         </div>
       )}
     </>
@@ -133,9 +133,9 @@ export default function RecordsWorkbench() {
         count={g.kind === 'single' ? `#${g.run.ragas_run_id}` : `#${g.a.ragas_run_id} · #${g.b.ragas_run_id}`}
         actions={
           <>
-            <Button variant="ghost" size="sm" disabled={r.selectedIndex <= 0} onClick={r.handlePrevGroup} title="이전 기록">이전</Button>
-            <Button variant="ghost" size="sm" disabled={r.selectedIndex >= groups.length - 1} onClick={r.handleNextGroup} title="다음 기록">다음</Button>
-            <a href={csvHref} className="inline-flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[13px] text-body transition-colors hover:bg-surface-3 hover:text-ink">
+            <Button variant="secondary" size="sm" disabled={r.selectedIndex <= 0} onClick={r.handlePrevGroup} title="이전 기록">이전</Button>
+            <Button variant="secondary" size="sm" disabled={r.selectedIndex >= groups.length - 1} onClick={r.handleNextGroup} title="다음 기록">다음</Button>
+            <a href={csvHref} className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink transition hover:bg-surface-3">
               <DownloadIcon /> CSV
             </a>
             <RecordDelete pair={g.kind === 'ab'} onConfirm={remove} />

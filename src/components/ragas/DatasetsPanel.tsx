@@ -136,13 +136,13 @@ export function DeleteButton({ label, onConfirm, className }: { label: string; o
   const [armed, setArmed] = useArmed();
   if (!armed) {
     return (
-      <Button variant="ghost" size="sm" className={className} onClick={() => setArmed(true)}>{label}</Button>
+      <Button variant="danger" size="sm" className={className} onClick={() => setArmed(true)}>{label}</Button>
     );
   }
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
-      <Button variant="danger" size="sm" onClick={() => { setArmed(false); onConfirm(); }}>확인</Button>
-      <Button variant="ghost" size="sm" onClick={() => setArmed(false)}>취소</Button>
+      <Button variant="danger" size="sm" className="!border-bad !bg-bad !text-white hover:!bg-bad/90" onClick={() => { setArmed(false); onConfirm(); }}>삭제 확인</Button>
+      <Button variant="secondary" size="sm" onClick={() => setArmed(false)}>취소</Button>
     </span>
   );
 }
