@@ -30,7 +30,7 @@ type Kind = 'single' | 'compare';
 
 /** The newest finished group of the requested kind. A/B pairs are matched by
  * AB_GROUP_ID; a pair with a missing half is not a comparison and is skipped. */
-function pickLatest(runs: RagasRunSummary[], kind: Kind):
+export function pickLatest(runs: RagasRunSummary[], kind: Kind):
   | { kind: 'single'; run: RagasRunSummary }
   | { kind: 'compare'; a: RagasRunSummary; b: RagasRunSummary }
   | null {

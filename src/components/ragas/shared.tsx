@@ -973,8 +973,8 @@ export function RunProgress({
 }
 
 export function DatasetSelect({
-  datasets, value, onChange, variant,
-}: { datasets: Dataset[]; value: number | null; onChange: (id: number) => void; variant?: 'field' | 'chip' }) {
+  datasets, value, onChange, variant, className,
+}: { datasets: Dataset[]; value: number | null; onChange: (id: number) => void; variant?: 'field' | 'chip'; className?: string }) {
   // 폭을 좁혀 실행 조건 줄이 한 줄에 서게 한다 — 긴 이름은 잘리니 전체를 title 로.
   const picked = datasets.find((d) => d.dataset_id === value);
   return (
@@ -982,7 +982,7 @@ export function DatasetSelect({
       variant={variant}
       value={value ?? ''}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="w-40"
+      className={cn('w-40', className)}
       title={picked?.dataset_nm}
     >
       <option value="" disabled>Dataset</option>
@@ -1056,8 +1056,8 @@ export const folderLabel = (t: string) => (t === UNFILED ? '폴더 없음' : t =
  * Absent while the dataset has only one group: a picker whose choices are 전체
  * and the single group it contains is two ways to say the same run. */
 export function CategorySelect({
-  cats, value, onChange,
-}: { cats: DatasetCategory[]; value: string | null; onChange: (v: string | null) => void }) {
+  cats, value, onChange, className,
+}: { cats: DatasetCategory[]; value: string | null; onChange: (v: string | null) => void; className?: string }) {
   if (cats.length < 2) return null;
   const total = cats.reduce((n, c) => n + c.case_count, 0);
   return (
@@ -1065,7 +1065,7 @@ export function CategorySelect({
       variant="chip"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
-      className="w-32"
+      className={cn('w-32', className)}
       title="이 폴더의 케이스만 실행합니다"
     >
       <option value="">전체 ({total})</option>

@@ -389,8 +389,20 @@ export default function AppShell({
           </nav>
           {/* 시안 바로가기 — 메뉴와 섞이지 않게 버전 줄 바로 위에 작게. 접힌 레일에서는 글자 하나만. */}
           <div className="flex flex-col gap-0.5 border-t border-line pt-2">
+            {/* B 시안을 실제 동작에 붙인 화면. 같은 실행 · 같은 기록을 다른 배치로 본다. */}
+            <a
+              href="/workbench"
+              title="워크벤치 — B 배치로 실제 실행"
+              className={cn(
+                'flex h-[30px] items-center justify-center rounded-lg text-[12.5px] font-semibold text-ink transition-colors hover:bg-surface-3',
+                !folded && 'md:justify-start md:px-2.5',
+              )}
+            >
+              <span className={cn(!folded && 'md:hidden')}>W</span>
+              {!folded && <span className="hidden truncate md:inline">워크벤치</span>}
+            </a>
             {!folded && (
-              <p className="hidden px-2.5 pb-1 text-[11px] font-bold tracking-[0.6px] text-muted md:block">시안</p>
+              <p className="hidden px-2.5 pb-1 pt-1 text-[11px] font-bold tracking-[0.6px] text-muted md:block">시안</p>
             )}
             {PROTOTYPES.map((p) => (
               <a

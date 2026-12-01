@@ -144,9 +144,13 @@ const sameDrafts = (a: ModelDrafts, b: ModelDrafts) =>
 export function ModelPicker({
   roles,
   columns,
+  compact = false,
 }: {
   roles: ModelRole[];
   columns: ModelColumn[];
+  /** 좁은 옆 칸용 — role 마다 한 덩이로, 사이드별 줄을 세로로 쌓는다. 표 배치는
+   * A · B 두 열이 550px 를 넘어 옆 칸에 들어가지 않는다. 고르는 칸은 같다. */
+  compact?: boolean;
 }) {
   // 고를 수 있는 모델 목록. 저장돼 있던 값이 목록에서 빠졌다면 조용히 사라지지
   // 않도록 그 값만 따로 남겨 둔다.
@@ -212,6 +216,130 @@ export function ModelPicker({
     return <SettingsLink label="설정에서 role 등록" />;
   }
 
+  // 사이드 글자는 결과 머리줄의 A · B 이름표와 같은 모양 — 여기서 고른 것이
+  // 거기에 그 글자로 적힌다.
+  const sideChip = (label: string) => (
+    <span
+      className={cn(
+        'inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] font-mono text-[10.5px] font-bold normal-case tracking-normal',
+        label === 'B' ? 'bg-accent text-white' : 'bg-surface-3 text-body',
+      )}
+    >
+      {label}
+    </span>
+  );
+
+  const modelSelect = (c: ModelColumn, cell: ModelDraft, role: string) => {
+    const v = valueOf(cell);
+    return (
+      // 설정에 등록된 모델만 고를 수 있다 — 오타로 존재하지 않는 모델을 고정해
+      // 버리는 일이 여기서 사라진다. 고른 줄이 곧 서버이기도 해서, 주소는 따로
+      // 고를 것이 없다. 비어 있으면 As-is — 그 role 은 Agent 자기 설정으로 돈다.
+      <select
+        value={v}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (next === MISSING) return;
+          const o = catalog.find((x) => String(x.llm_id) === next);
+          set(c, role, o
+            ? { model: o.llm_nm, server: o.server_nm ?? '' }
+            : { model: '', server: '' });
+        }}
+        className={cn(
+          'h-8 w-full min-w-0 rounded-[6px] border bg-surface px-2 font-mono text-xs transition',
+          'hover:border-muted-soft focus:border-accent focus:shadow-ring focus:outline-none',
+          v === MISSING ? 'border-warn' : 'border-line-strong',
+          v === '' ? 'text-muted-soft' : 'font-semibold text-ink',
+        )}
+        title={optionOf(cell)?.base_url ?? cell.model ?? undefined}
+      >
+        <option value="">As-is</option>
+        {v === MISSING && <option value={MISSING}>{cell.model}</option>}
+        {grouped
+          ? groups.map(([svr, items]) => (
+              <optgroup key={svr || '—'} label={svr || '서버 미지정'}>
+                {items.map((o) => (
+                  <option key={o.llm_id} value={o.llm_id}>{o.llm_nm}</option>
+                ))}
+              </optgroup>
+            ))
+          : catalog.map((o) => (
+              <option key={o.llm_id} value={o.llm_id}>{o.llm_nm}</option>
+            ))}
+      </select>
+    );
+  };
+
+  const tempInput = (c: ModelColumn, cell: ModelDraft, role: string, className?: string) => (
+    <Input
+      value={cell.temperature}
+      onChange={(e) => set(c, role, { temperature: e.target.value })}
+      inputMode="decimal"
+      placeholder="—"
+      title="temperature"
+      className={cn('!h-8 text-center font-mono text-xs', className ?? 'w-full')}
+    />
+  );
+
+  const footer = (
+    <div className="mt-1.5 flex items-center gap-3 text-caption text-muted">
+      {/* 무엇이 갈리는지를 센다 — 비교에서 0 이면 두 사이드가 같은 실행이다. */}
+      <span className={cn(compare && diffCount === 0 && 'text-bad')}>
+        {compare
+          ? diffCount ? `다른 role ${diffCount}` : 'A · B 같음'
+          : pickedCount ? `고른 role ${pickedCount}` : '모두 As-is'}
+      </span>
+      <span className="ml-auto flex items-center gap-3">
+        {dirty && (
+          <button
+            type="button"
+            onClick={() => columns.forEach((c) => c.onChange({}))}
+            className="shrink-0 transition-colors hover:text-ink"
+          >
+            ↺ 모두 As-is
+          </button>
+        )}
+        <SettingsLink label="설정" />
+      </span>
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <div className="w-full">
+        <div className="overflow-hidden rounded-md border border-line bg-surface">
+          {roles.map((r) => {
+            const differs = compare && differsAt(r.role_cd);
+            return (
+              <div
+                key={r.role_cd}
+                className={cn(
+                  'space-y-1 border-b border-line px-2.5 py-2 last:border-b-0',
+                  differs && 'bg-accent-soft/50 shadow-[inset_2px_0_0_#2563eb]',
+                )}
+              >
+                <div className={cn('truncate font-mono text-xs', differs ? 'font-semibold text-ink' : 'text-body')}>
+                  {r.role_cd}
+                </div>
+                {columns.map((c) => {
+                  const cell = c.drafts[r.role_cd] ?? EMPTY_DRAFT;
+                  return (
+                    <div key={c.key} className="flex items-center gap-1.5">
+                      {c.label && sideChip(c.label)}
+                      <span className="min-w-0 flex-1">{modelSelect(c, cell, r.role_cd)}</span>
+                      {tempInput(c, cell, r.role_cd, 'w-12 shrink-0')}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+        {footer}
+      </div>
+    );
+  }
+
   return (
     <div className={cn('w-full', compare ? 'max-w-[880px]' : 'max-w-[560px]')}>
       <div className="overflow-hidden rounded-md border border-line bg-surface">
@@ -222,19 +350,8 @@ export function ModelPicker({
           <span>Role</span>
           {columns.map((c) => (
             <Fragment key={c.key}>
-              {/* 사이드 글자는 결과 머리줄의 A · B 이름표와 같은 모양 — 여기서 고른 것이
-                  거기에 그 글자로 적힌다. */}
               <span className="flex items-center gap-1.5">
-                {c.label && (
-                  <span
-                    className={cn(
-                      'inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] font-mono text-[10.5px] font-bold normal-case tracking-normal',
-                      c.label === 'B' ? 'bg-accent text-white' : 'bg-surface-3 text-body',
-                    )}
-                  >
-                    {c.label}
-                  </span>
-                )}
+                {c.label && sideChip(c.label)}
                 모델
               </span>
               <span className="text-center">Temp</span>
@@ -258,80 +375,17 @@ export function ModelPicker({
               <span className={cn('truncate font-mono text-xs', differs ? 'font-semibold text-ink' : 'text-body')}>
                 {r.role_cd}
               </span>
-              {columns.map((c, i) => {
-                const v = valueOf(cells[i]);
-                return (
-                  <Fragment key={c.key}>
-                    {/* 설정에 등록된 모델만 고를 수 있다 — 오타로 존재하지 않는
-                        모델을 고정해 버리는 일이 여기서 사라진다. 고른 줄이
-                        곧 서버이기도 해서, 주소는 따로 고를 것이 없다.
-                        비어 있으면 As-is — 그 role 은 Agent 자기 설정으로 돈다. */}
-                    <select
-                      value={v}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        if (next === MISSING) return;
-                        const o = catalog.find((x) => String(x.llm_id) === next);
-                        set(c, r.role_cd, o
-                          ? { model: o.llm_nm, server: o.server_nm ?? '' }
-                          : { model: '', server: '' });
-                      }}
-                      className={cn(
-                        'h-8 w-full rounded-[6px] border bg-surface px-2 font-mono text-xs transition',
-                        'hover:border-muted-soft focus:border-accent focus:shadow-ring focus:outline-none',
-                        v === MISSING ? 'border-warn' : 'border-line-strong',
-                        v === '' ? 'text-muted-soft' : 'font-semibold text-ink',
-                      )}
-                      title={optionOf(cells[i])?.base_url ?? cells[i].model ?? undefined}
-                    >
-                      <option value="">As-is</option>
-                      {v === MISSING && <option value={MISSING}>{cells[i].model}</option>}
-                      {grouped
-                        ? groups.map(([svr, items]) => (
-                            <optgroup key={svr || '—'} label={svr || '서버 미지정'}>
-                              {items.map((o) => (
-                                <option key={o.llm_id} value={o.llm_id}>{o.llm_nm}</option>
-                              ))}
-                            </optgroup>
-                          ))
-                        : catalog.map((o) => (
-                            <option key={o.llm_id} value={o.llm_id}>{o.llm_nm}</option>
-                          ))}
-                    </select>
-                    <Input
-                      value={cells[i].temperature}
-                      onChange={(e) => set(c, r.role_cd, { temperature: e.target.value })}
-                      inputMode="decimal"
-                      placeholder="—"
-                      className="!h-8 w-full text-center font-mono text-xs"
-                    />
-                  </Fragment>
-                );
-              })}
+              {columns.map((c, i) => (
+                <Fragment key={c.key}>
+                  {modelSelect(c, cells[i], r.role_cd)}
+                  {tempInput(c, cells[i], r.role_cd)}
+                </Fragment>
+              ))}
             </div>
           );
         })}
       </div>
-      <div className="mt-1.5 flex items-center gap-3 text-caption text-muted">
-        {/* 무엇이 갈리는지를 센다 — 비교에서 0 이면 두 사이드가 같은 실행이다. */}
-        <span className={cn(compare && diffCount === 0 && 'text-bad')}>
-          {compare
-            ? diffCount ? `다른 role ${diffCount}` : 'A · B 같음'
-            : pickedCount ? `고른 role ${pickedCount}` : '모두 As-is'}
-        </span>
-        <span className="ml-auto flex items-center gap-3">
-          {dirty && (
-            <button
-              type="button"
-              onClick={() => columns.forEach((c) => c.onChange({}))}
-              className="shrink-0 transition-colors hover:text-ink"
-            >
-              ↺ 모두 As-is
-            </button>
-          )}
-          <SettingsLink label="설정" />
-        </span>
-      </div>
+      {footer}
     </div>
   );
 }
