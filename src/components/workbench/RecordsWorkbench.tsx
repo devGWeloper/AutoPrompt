@@ -16,7 +16,7 @@ import {
 import {
   DownloadIcon, ErrBox, fmt2, fmtDt, folderLabel, runMean, RunDurationTag, runTitleParts, SegToggle, TrashIcon, UNSCORED_LABEL, useArmed,
 } from '@/components/ragas/shared';
-import { MetaList, PaneBody, PaneEmpty, PaneHeader, Panes, rowCls } from './Panes';
+import { COUNT_PILL, MetaList, PaneBody, PaneEmpty, PaneHeader, PaneSection, Panes, rowCls } from './Panes';
 
 const METRIC_NAME: Record<string, string> = { exact_match: '정답 일치' };
 
@@ -46,22 +46,22 @@ function RecordRow({ g, on, onPick }: { g: RunGroup; on: boolean; onPick: () => 
   const sb = g.kind === 'ab' ? scoreOf(g.b) : null;
   const bad = head.status !== 'DONE' || (g.kind === 'ab' && g.b.status !== 'DONE');
   return (
-    <button type="button" onClick={onPick} className={cn(rowCls(on), 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-b border-line px-4 py-2.5')}>
-      <span className="truncate text-sm font-medium text-ink" title={t.apiHint ?? t.api}>{t.api}</span>
-      <span className="text-right text-sm font-semibold tabular-nums text-ink">
+    <button type="button" onClick={onPick} className={cn(rowCls(on), 'grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 border-b border-line px-4 py-3')}>
+      <span className={cn('truncate text-[14px] text-ink', on ? 'font-semibold' : 'font-medium')} title={t.apiHint ?? t.api}>{t.api}</span>
+      <span className="text-right text-[15px] font-bold tabular-nums text-ink">
         {g.kind === 'ab' ? (
-          <>{sa ?? '—'}<span className="font-normal text-muted-soft"> → </span><span className="text-accent">{sb ?? '—'}</span></>
+          <>{sa ?? '—'}<span className="text-[12px] font-normal text-muted-soft"> → </span><span className="text-accent">{sb ?? '—'}</span></>
         ) : (
           sa ?? <span className="text-xs font-normal text-muted-soft">{t.unscored ? UNSCORED_LABEL : '—'}</span>
         )}
       </span>
-      <span className="truncate text-xs text-muted" title={t.changeHint ?? t.change}>
+      <span className="col-span-2 truncate text-[12.5px] text-body" title={t.changeHint ?? t.change}>
         {[t.change, [t.scope, t.count].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
       </span>
-      <span className="text-right text-[11.5px] tabular-nums text-muted-soft">{fmtDt(head.created_dt)}</span>
       <span className="col-span-2 flex items-center gap-2 text-[11.5px]">
-        <span className={g.kind === 'ab' ? 'font-semibold text-chroma-purple' : 'font-semibold text-accent'}>{g.kind === 'ab' ? 'Pair' : 'Single'}</span>
+        <span className="rounded-[4px] bg-surface-3 px-1.5 py-px font-medium text-muted">{g.kind === 'ab' ? 'Pair' : 'Single'}</span>
         {bad && <StatusText s={g.kind === 'ab' && g.a.status !== g.b.status ? `${g.a.status}/${g.b.status}` : head.status} />}
+        <span className="ml-auto tabular-nums text-muted-soft">{fmtDt(head.created_dt)}</span>
       </span>
     </button>
   );
@@ -101,7 +101,7 @@ export default function RecordsWorkbench() {
         {paged.map((g) => (
           <RecordRow key={keyOf(g)} g={g} on={selectedGroup != null && keyOf(selectedGroup) === keyOf(g)} onPick={() => setSelectedKey(keyOf(g))} />
         ))}
-        {groups.length === 0 && <PaneEmpty>{r.query ? '검색 결과가 없습니다' : '아직 실행 기록이 없습니다'}</PaneEmpty>}
+        {groups.length === 0 && <PaneEmpty icon={r.query ? 'search' : 'empty'}>{r.query ? '검색 결과가 없습니다' : '아직 실행 기록이 없습니다'}</PaneEmpty>}
       </PaneBody>
       {pageCount > 1 && (
         <div className="flex shrink-0 items-center justify-between border-t border-line px-4 py-2 text-xs text-muted">
@@ -151,19 +151,13 @@ export default function RecordsWorkbench() {
       </PaneBody>
     </>
   ) : (
-    <PaneEmpty>왼쪽에서 기록을 고르세요</PaneEmpty>
+    <PaneEmpty icon="pick">왼쪽에서 기록을 고르세요</PaneEmpty>
   );
 
   const right = (
     <>
       <PaneHeader title="실행 당시 조건" />
-      <PaneBody className="space-y-5 px-4 py-4">
-        {g ? (
-          <Conditions g={g} />
-        ) : (
-          <PaneEmpty>—</PaneEmpty>
-        )}
-      </PaneBody>
+      <PaneBody>{g && <Conditions g={g} />}</PaneBody>
     </>
   );
 
@@ -193,29 +187,53 @@ function RecordDelete({ pair, onConfirm }: { pair: boolean; onConfirm: () => voi
   );
 }
 
-/** 그 실행이 무엇으로 돌았나. 한 쌍이면 갈린 값만 'A vs B' 로 — 같은 값은 한 번. */
+/** 그 실행이 무엇으로 돌았나 — 대상 · 입력 · 설정 · 시간 네 덩어리. 한 쌍이면 갈린 값만 'A vs B' 로. */
 function Conditions({ g }: { g: RunGroup }) {
   const a = g.kind === 'single' ? g.run : g.a;
   const b = g.kind === 'ab' ? g.b : null;
   const t = runTitleParts(a, b);
-  const scope = a.is_manual
-    ? '직접 입력'
-    : [a.dataset_nm, a.case_type && (a.case_type === PICKED_CASES ? '선택한 케이스' : folderLabel(a.case_type)), t.count].filter(Boolean).join(' · ');
+  const folder = a.case_type && (a.case_type === PICKED_CASES ? '선택한 케이스' : folderLabel(a.case_type));
   const models = b ? formatModelPair(a.model_snapshot, b.model_snapshot) : formatModelSnapshot(a.model_snapshot);
+  const status = b && a.status !== b.status ? `${a.status} / ${b.status}` : a.status;
   return (
-    <MetaList
-      rows={[
-        ['종류', groupType(g) === 'compare' ? 'Pair Run' : 'Single Run'],
-        ['상태', b && a.status !== b.status ? `${a.status} / ${b.status}` : a.status],
-        ['Agent', <span key="api" title={t.apiHint ?? undefined}>{t.api}</span>],
-        ['바꾼 것', <span key="ch" title={t.changeHint ?? undefined}>{t.change}</span>],
-        ['모델', models ? <span key="m" className="font-mono text-xs">{models}</span> : 'As-is'],
-        ['입력', <span key="in">{scope}{!a.is_manual && a.dataset_desc && <span className="mt-0.5 block text-xs text-muted">{a.dataset_desc}</span>}</span>],
-        ['채점', metricText(a.metrics)],
-        ['Engine', a.engine ?? '—'],
-        ['실행 시각', <span key="t" className="tabular-nums">{fmtDt(a.created_dt)}</span>],
-        ['소요', <RunDurationTag key="d" runs={b ? [a, b] : [a]} className="!items-start" />],
-      ]}
-    />
+    <>
+      <PaneSection label="대상">
+        <div className="text-[15px] font-semibold leading-snug text-ink" title={t.apiHint ?? undefined}>{t.api}</div>
+        {t.change && <div className="text-[13px] leading-snug text-body" title={t.changeHint ?? undefined}>{t.change}</div>}
+      </PaneSection>
+      <PaneSection label="입력">
+        {a.is_manual ? (
+          <div className="text-[13px] text-ink">직접 입력</div>
+        ) : (
+          <>
+            <div className="flex items-baseline gap-2">
+              <span className="min-w-0 truncate text-[14px] font-medium text-ink">{a.dataset_nm ?? '—'}</span>
+              {t.count && <span className={COUNT_PILL}>{t.count}</span>}
+            </div>
+            {folder && <div className="text-[12.5px] text-body">{folder}</div>}
+            {a.dataset_desc && <p className="text-xs leading-snug text-muted">{a.dataset_desc}</p>}
+          </>
+        )}
+      </PaneSection>
+      <PaneSection label="설정">
+        <MetaList
+          rows={[
+            ['종류', groupType(g) === 'compare' ? 'Pair Run' : 'Single Run'],
+            ['상태', <StatusText key="st" s={status} />],
+            ['모델', models ? <span key="m" className="font-mono text-xs">{models}</span> : 'As-is'],
+            ['채점', metricText(a.metrics)],
+            ['Engine', a.engine ?? '—'],
+          ]}
+        />
+      </PaneSection>
+      <PaneSection label="시간">
+        <MetaList
+          rows={[
+            ['실행', <span key="t" className="tabular-nums">{fmtDt(a.created_dt)}</span>],
+            ['소요', <RunDurationTag key="d" runs={b ? [a, b] : [a]} className="!items-start" />],
+          ]}
+        />
+      </PaneSection>
+    </>
   );
 }

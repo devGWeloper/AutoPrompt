@@ -10,9 +10,9 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { FlowCurrent, PromptVersionDetail, PromptVersionSummary } from '@/lib/types';
 import { DeleteButton } from '@/components/ragas/DatasetsPanel';
-import { ErrBox, fmtDt } from '@/components/ragas/shared';
+import { Chevron, ErrBox, fmtDt } from '@/components/ragas/shared';
 import { EditorTab, HistoryTab, NewNodeModal, NewVersionModal } from '@/components/prompts/PromptParts';
-import { MetaList, PaneBody, PaneEmpty, PaneHeader, Panes, rowCls } from './Panes';
+import { COUNT_PILL, MetaList, PaneBody, PaneEmpty, PaneFooter, PaneHeader, PaneSection, Panes, TREE_CHILDREN, treeGroupCls, treeHeadCls, treeItemCls } from './Panes';
 
 const errOf = (e: unknown) => (e instanceof ApiError ? JSON.stringify(e.detail) : String(e));
 
@@ -71,36 +71,41 @@ export default function PromptWorkbench() {
   const left = (
     <>
       <PaneHeader title="노드" count={nodes.length} actions={<Button variant="secondary" size="sm" onClick={() => setNewNode(true)}>새 노드</Button>} />
-      <PaneBody className="py-1.5">
+      <PaneBody className="py-2">
         {nodes.map((n) => {
           const on = n.node_nm === nodeNm;
           return (
-            <div key={n.node_nm}>
-              <button type="button" onClick={() => setNodeNm(n.node_nm)} className={cn(rowCls(false), 'flex items-center gap-2 px-4 py-2')}>
-                <span className={cn('min-w-0 flex-1 truncate font-mono text-[13px]', on ? 'font-semibold text-ink' : 'text-ink')}>{n.node_nm}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-soft">v{n.latest_version_no ?? '—'}</span>
+            <div key={n.node_nm} className={treeGroupCls(on)}>
+              <button type="button" onClick={() => setNodeNm(n.node_nm)} className={cn(treeHeadCls(on), 'items-center')}>
+                <Chevron open={on} />
+                <span className={cn('min-w-0 flex-1 truncate font-mono text-[13.5px] text-ink', on ? 'font-semibold' : 'font-medium')}>{n.node_nm}</span>
+                {n.latest_version_no != null && <span className={COUNT_PILL}>v{n.latest_version_no}</span>}
               </button>
               {on && (
-                <div className="pb-1.5">
-                  {versions.map((v) => (
-                    <button
-                      key={v.prompt_id}
-                      type="button"
-                      onClick={() => void openVersion(v.prompt_id)}
-                      className={cn(rowCls(detail?.prompt_id === v.prompt_id), 'grid grid-cols-[40px_minmax(0,1fr)_auto] items-baseline gap-2 py-1.5 pl-8 pr-4 text-[13px]')}
-                    >
-                      <span className="font-mono text-xs font-semibold tabular-nums">v{v.version_no}</span>
-                      <span className="truncate text-muted">{v.change_summary ?? ''}</span>
-                      <span className="text-[11px] tabular-nums text-muted-soft">{fmtDt(v.created_dt)}</span>
-                    </button>
-                  ))}
-                  {versions.length === 0 && <p className="py-1.5 pl-8 text-xs text-muted-soft">버전이 없습니다</p>}
+                <div className={TREE_CHILDREN}>
+                  {versions.map((v) => {
+                    const sel = detail?.prompt_id === v.prompt_id;
+                    return (
+                      <button key={v.prompt_id} type="button" onClick={() => void openVersion(v.prompt_id)} className={cn(treeItemCls(sel), 'items-start py-1.5')}>
+                        <span className="w-9 shrink-0 font-mono text-[12px] font-semibold tabular-nums">v{v.version_no}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className={cn('block truncate', !v.change_summary && 'text-muted-soft')}>{v.change_summary || '메모 없음'}</span>
+                          <span className={cn('block text-[11px] font-normal tabular-nums', sel ? 'text-accent-deep/70' : 'text-muted-soft')}>{fmtDt(v.created_dt)} · {v.created_by}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {versions.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-soft">버전이 없습니다</p>}
+                  <button type="button" onClick={() => setNewVersion(true)} className={cn(treeItemCls(false), '!text-muted hover:!text-ink')}>
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden className="shrink-0 opacity-80"><path d="M8 3.5v9M3.5 8h9" /></svg>
+                    새 버전
+                  </button>
                 </div>
               )}
             </div>
           );
         })}
-        {flow && nodes.length === 0 && <PaneEmpty>새 노드로 첫 노드를 만드세요</PaneEmpty>}
+        {flow && nodes.length === 0 && <PaneEmpty action={<Button size="sm" onClick={() => setNewNode(true)}>새 노드</Button>}>아직 노드가 없습니다</PaneEmpty>}
       </PaneBody>
     </>
   );
@@ -108,13 +113,10 @@ export default function PromptWorkbench() {
   const center = detail ? (
     <>
       <PaneHeader
-        className="bg-surface"
-        title={<span className="font-mono">{detail.node_nm} <span className="text-muted">v{detail.version_no}</span></span>}
+        title={<span className="flex items-baseline gap-2"><span className="font-mono">{detail.node_nm}</span><span className={COUNT_PILL}>v{detail.version_no}</span></span>}
         count={detail.change_summary ?? undefined}
+        actions={<Tabs items={[{ id: 'editor', label: '본문' }, { id: 'history', label: '이력' }]} value={tab} onChange={setTab} />}
       />
-      <div className="shrink-0 border-b border-line bg-surface px-6 pt-2">
-        <Tabs items={[{ id: 'editor', label: '본문' }, { id: 'history', label: '이력' }]} value={tab} onChange={setTab} />
-      </div>
       <PaneBody className="px-6 py-5">
         {error && <div className="mb-4"><ErrBox msg={error} /></div>}
         {tab === 'editor'
@@ -125,39 +127,58 @@ export default function PromptWorkbench() {
   ) : (
     <>
       {error && <div className="p-4"><ErrBox msg={error} /></div>}
-      <PaneEmpty>{nodeNm ? '새 버전으로 첫 버전을 만드세요' : '왼쪽에서 노드를 고르세요'}</PaneEmpty>
+      {nodeNm ? (
+        <PaneEmpty action={<Button size="sm" onClick={() => setNewVersion(true)}>새 버전</Button>}>아직 버전이 없습니다</PaneEmpty>
+      ) : (
+        <PaneEmpty icon="pick">왼쪽에서 노드를 고르세요</PaneEmpty>
+      )}
     </>
   );
 
   const right = (
     <>
-      <PaneHeader title="버전" />
-      <PaneBody className="space-y-5 px-4 py-4">
-        {nodeNm && (
-          <Button size="sm" className="w-full" onClick={() => setNewVersion(true)}>
-            {detail ? `v${detail.version_no} 에서 새 버전` : '새 버전'}
-          </Button>
-        )}
+      <PaneHeader title="버전 정보" />
+      <PaneBody>
         {detail && (
-          <MetaList
-            rows={[
-              ['노드', <span key="n" className="font-mono">{detail.node_nm}</span>],
-              ['버전', `v${detail.version_no}`],
-              ['모델', detail.model_nm ? <span key="m" className="font-mono text-xs">{detail.model_nm}</span> : '—'],
-              ['메모', detail.change_summary],
-              ['이유', detail.change_reason],
-              ['작성', <span key="c" className="tabular-nums">{fmtDt(detail.created_dt)} · {detail.created_by}</span>],
-              ['수정', detail.updated_dt ? <span key="u" className="tabular-nums">{fmtDt(detail.updated_dt)}</span> : null],
-            ]}
-          />
+          <>
+            <PaneSection label="버전">
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono text-[15px] font-semibold text-ink">{detail.node_nm}</span>
+                <span className={COUNT_PILL}>v{detail.version_no}</span>
+              </div>
+              {detail.change_summary && <div className="text-[13px] leading-snug text-body">{detail.change_summary}</div>}
+              {detail.change_reason && <p className="text-xs leading-snug text-muted">{detail.change_reason}</p>}
+            </PaneSection>
+            <PaneSection label="설정">
+              <MetaList rows={[['모델', detail.model_nm ? <span key="m" className="font-mono text-xs">{detail.model_nm}</span> : '—']]} />
+            </PaneSection>
+            <PaneSection label="기록">
+              <MetaList
+                rows={[
+                  ['작성', <span key="c" className="tabular-nums">{fmtDt(detail.created_dt)}</span>],
+                  ['작성자', detail.created_by],
+                  ['수정', detail.updated_dt ? <span key="u" className="tabular-nums">{fmtDt(detail.updated_dt)}</span> : null],
+                ]}
+              />
+            </PaneSection>
+          </>
         )}
         {nodeNm && (
-          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-            {detail && <DeleteButton label={`v${detail.version_no} 삭제`} onConfirm={() => void delVersion(detail.prompt_id)} />}
-            <DeleteButton label="노드 삭제 (전체 버전)" onConfirm={() => void delNode(nodeNm)} />
-          </div>
+          <PaneSection label="삭제">
+            <div className="flex flex-wrap gap-2">
+              {detail && <DeleteButton label={`v${detail.version_no} 삭제`} onConfirm={() => void delVersion(detail.prompt_id)} />}
+              <DeleteButton label="노드 삭제 (전체 버전)" onConfirm={() => void delNode(nodeNm)} />
+            </div>
+          </PaneSection>
         )}
       </PaneBody>
+      {nodeNm && (
+        <PaneFooter>
+          <Button size="sm" className="!w-full" onClick={() => setNewVersion(true)}>
+            {detail ? `v${detail.version_no} 에서 새 버전` : '새 버전'}
+          </Button>
+        </PaneFooter>
+      )}
     </>
   );
 

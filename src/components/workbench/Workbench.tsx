@@ -24,17 +24,17 @@ import { CaseCompareTable, CompareVerdict } from '@/components/ragas/CompareTabl
 import { ModelPicker } from '@/components/ragas/ModelPicker';
 import { DirectCallResult } from '@/components/ragas/SingleRunPanel';
 import { PlayIcon } from '@/components/ragas/RunSetupToolbar';
-import { LABEL, MetaList, PaneBody, PaneHeader, Panes, rowCls } from './Panes';
+import { COUNT_PILL, LABEL, MetaList, PaneBody, PaneEmpty, PaneHeader, PaneSection, Panes, TREE_CHILDREN, treeItemCls } from './Panes';
 import { metricText } from './RecordsWorkbench';
 import { useSingleRun, type SingleRun } from '@/components/ragas/useSingleRun';
 import { manualDetail, useCompareRun, type CompareRun } from '@/components/ragas/useCompareRun';
 import {
   CancelRunButton,
+  Chevron,
   CaseTable,
   CategorySelect,
   DatasetPurposeLine,
   DatasetSelect,
-  EmptyState,
   EndpointSelect,
   ErrBox,
   EvalOptions,
@@ -244,17 +244,20 @@ function KeyFilter({
   if (!rows.length) return null;
   const max = Math.max(1, ...rows.flatMap(([, c]) => c));
   const shown = more ? rows : rows.slice(0, KEY_ROWS);
-  const row = 'grid w-full grid-cols-[minmax(0,1fr)_56px_44px] items-center gap-2 rounded-[6px] px-2 py-1 text-left transition-colors';
+  const row = (on: boolean) => cn(
+    'grid w-full grid-cols-[minmax(0,1fr)_56px_44px] items-center gap-2 rounded-[6px] px-2 py-1.5 text-left transition-colors',
+    on ? 'bg-accent-soft text-accent-deep' : 'text-body hover:bg-surface-3',
+  );
   return (
-    <div className="border-b border-line px-2 py-2.5">
-      <div className="mb-1 flex items-center justify-between px-2">
+    <section className="border-b border-line px-2 py-3.5">
+      <div className="mb-1.5 flex items-center justify-between px-2">
         <span className={LABEL}>키별 불일치</span>
-        {pair && <span className="text-[11px] font-semibold text-muted">A · <span className="text-accent">B</span></span>}
+        {pair && <span className="flex items-center gap-1"><SideTag side="A" /><SideTag side="B" /></span>}
       </div>
-      <button type="button" onClick={() => onChange(null)} className={cn(row, value == null ? 'bg-accent-soft text-ink' : 'text-body hover:bg-surface-3')}>
-        <span className="text-[13px]">모든 케이스</span>
+      <button type="button" onClick={() => onChange(null)} className={row(value == null)}>
+        <span className={cn('text-[13px]', value == null && 'font-semibold')}>모든 케이스</span>
         <span />
-        <span className="text-right text-xs tabular-nums text-muted">{items.length}</span>
+        <span className="text-right"><span className={COUNT_PILL}>{items.length}</span></span>
       </button>
       {shown.map(([path, [a, b]]) => (
         <button
@@ -262,10 +265,10 @@ function KeyFilter({
           type="button"
           aria-pressed={value === path}
           onClick={() => onChange(value === path ? null : path)}
-          className={cn(row, value === path ? 'bg-accent-soft' : 'hover:bg-surface-3')}
+          className={row(value === path)}
           title={path}
         >
-          <span className="truncate font-mono text-xs text-ink">{path}</span>
+          <span className={cn('truncate font-mono text-xs', value === path ? 'font-semibold' : 'text-ink')}>{path}</span>
           <span className="grid gap-0.5">
             <span className="h-1 overflow-hidden rounded-full bg-surface-3">
               <span className="block h-full bg-bad-vivid" style={{ width: `${(a / max) * 100}%` }} />
@@ -283,15 +286,15 @@ function KeyFilter({
         </button>
       ))}
       {rows.length > KEY_ROWS && (
-        <button type="button" onClick={() => setMore((v) => !v)} className="mt-0.5 px-2 text-xs text-muted hover:text-ink">
+        <button type="button" onClick={() => setMore((v) => !v)} className="mt-1 rounded-[6px] px-2 py-1 text-xs text-muted transition-colors hover:bg-surface-3 hover:text-ink">
           {more ? '접기' : `${rows.length - KEY_ROWS}개 더`}
         </button>
       )}
-    </div>
+    </section>
   );
 }
 
-/** 폴더별 케이스 목록. 폴더가 하나뿐이면(또는 모르면) 머리 없이 평평하게. */
+/** 폴더별 케이스 목록 — 다른 탭의 왼쪽 나무와 같은 모양. 폴더가 하나뿐이면(또는 모르면) 머리 없이 평평하게. */
 function CaseTree({
   items, pair, cur, onPick,
 }: { items: Item[]; pair: boolean; cur: Item | null; onPick: (key: string) => void }) {
@@ -309,69 +312,65 @@ function CaseTree({
   const flat = groups.length < 2;
   const bad = (list: Item[], side: 'a' | 'b') => list.filter((it) => verdictOf(it[side]) === 'bad').length;
 
-  const row = (it: Item) => (
-    <button
-      key={it.key}
-      type="button"
-      onClick={() => onPick(it.key)}
-      aria-current={cur?.key === it.key}
-      className={cn(
-        rowCls(cur?.key === it.key),
-        'grid items-center gap-2 py-[5px] pr-3',
-        flat ? 'pl-4' : 'pl-7',
-        'grid-cols-[auto_24px_minmax(0,1fr)_auto]',
-      )}
-    >
-      <span className="flex gap-[3px]">
-        <Dot v={verdictOf(it.a)} title={pair ? 'A' : undefined} />
-        {pair && <Dot v={verdictOf(it.b)} title="B" />}
-      </span>
-      <span className="font-mono text-[11px] tabular-nums text-muted-soft">{String(it.no).padStart(2, '0')}</span>
-      <span className="truncate text-[13px]">{it.q}</span>
-      {!pair && it.a?.passed ? <span className="text-[11px] text-ok">통과</span> : <span />}
-    </button>
-  );
+  const row = (it: Item) => {
+    const on = cur?.key === it.key;
+    return (
+      <button key={it.key} type="button" onClick={() => onPick(it.key)} aria-current={on} className={treeItemCls(on)}>
+        <span className="flex shrink-0 gap-[3px]">
+          <Dot v={verdictOf(it.a)} title={pair ? 'A' : undefined} />
+          {pair && <Dot v={verdictOf(it.b)} title="B" />}
+        </span>
+        <span className={cn('w-5 shrink-0 font-mono text-[11px] tabular-nums', on ? 'text-accent-deep' : 'text-muted-soft')}>{String(it.no).padStart(2, '0')}</span>
+        <span className="min-w-0 flex-1 truncate">{it.q}</span>
+        {!pair && it.a?.passed && <span className="shrink-0 text-[11px] font-medium text-ok">통과</span>}
+      </button>
+    );
+  };
 
-  if (!items.length) {
-    return <p className="px-4 py-6 text-center text-xs text-muted">이 키가 어긋난 케이스가 없습니다</p>;
-  }
   return (
-    <div className="py-1">
-      {groups.map(([g, list]) => {
-        if (flat) return list.map(row);
-        const open = !closed.has(g);
-        const nA = bad(list, 'a');
-        const nB = bad(list, 'b');
-        return (
-          <div key={g || '—'}>
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n; })}
-              className="flex w-full items-center gap-2 px-3 pb-1 pt-2.5 text-left text-[13px] font-semibold text-ink"
-            >
-              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden className={cn('shrink-0 text-muted transition-transform', !open && '-rotate-90')}>
-                <path d="M1.5 3l3.5 4 3.5-4z" fill="currentColor" />
-              </svg>
-              <span className="truncate">{g ? folderLabel(g) : '폴더 모름'}</span>
-              <span className="ml-auto whitespace-nowrap text-xs font-normal tabular-nums text-muted">
-                {pair ? (
-                  <>
-                    <span className={cn(nA > 0 && 'font-semibold text-bad')}>{nA}</span>
-                    {' · '}
-                    <span className={cn(nB > 0 && 'font-semibold text-bad')}>{nB}</span>
-                    {' / '}{list.length}
-                  </>
-                ) : (
-                  <>{nA > 0 && <><span className="font-semibold text-bad">{nA}</span> / </>}{list.length}</>
-                )}
-              </span>
-            </button>
-            {open && list.map(row)}
-          </div>
-        );
-      })}
-    </div>
+    <section className="px-2 pb-3 pt-3.5">
+      <div className="mb-1.5 flex items-center gap-2 px-2">
+        <span className={LABEL}>케이스</span>
+        <span className={COUNT_PILL}>{items.length}</span>
+      </div>
+      {!items.length ? (
+        <p className="px-2 py-6 text-center text-xs text-muted">이 키가 어긋난 케이스가 없습니다</p>
+      ) : flat ? (
+        <div className="space-y-px">{items.map(row)}</div>
+      ) : (
+        groups.map(([g, list]) => {
+          const open = !closed.has(g);
+          const nA = bad(list, 'a');
+          const nB = bad(list, 'b');
+          return (
+            <div key={g || '—'} className="mb-0.5">
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n; })}
+                className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-semibold text-ink transition-colors hover:bg-surface-2"
+              >
+                <Chevron open={open} />
+                <span className="min-w-0 flex-1 truncate">{g ? folderLabel(g) : '폴더 모름'}</span>
+                <span className="whitespace-nowrap text-xs font-normal tabular-nums text-muted">
+                  {pair ? (
+                    <>
+                      <span className={cn(nA > 0 && 'font-semibold text-bad')}>{nA}</span>
+                      {' · '}
+                      <span className={cn(nB > 0 && 'font-semibold text-bad')}>{nB}</span>
+                      {' / '}{list.length}
+                    </>
+                  ) : (
+                    <>{nA > 0 && <><span className="font-semibold text-bad">{nA}</span> / </>}{list.length}</>
+                  )}
+                </span>
+              </button>
+              {open && <div className={TREE_CHILDREN}>{list.map(row)}</div>}
+            </div>
+          );
+        })
+      )}
+    </section>
   );
 }
 
@@ -390,32 +389,33 @@ function spanText(runs: RagasRunDetail[]): string {
 
 // ---- 가운데 칸 ---------------------------------------------------------------
 
+/** 가운데 칸 제목줄: 지금 보는 케이스 · 어긋난 키 수 · 앞뒤 이동. */
 function CaseHead({ cur, idx, count, step, pair }: { cur: Item; idx: number; count: number; step: (d: number) => void; pair: boolean }) {
-  const nav = 'inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line-strong bg-surface text-muted transition-colors hover:text-ink disabled:opacity-40';
-  const failN = (s: Set<string>) => (s.size ? <span className="font-semibold text-bad">키 {s.size}개 다름</span> : null);
+  const failChip = (s: Set<string>, side?: 'A' | 'B') =>
+    s.size ? (
+      <span key={side ?? 'x'} className="inline-flex items-center gap-1 rounded-full border border-bad-line bg-bad-soft py-px pl-1 pr-2 text-[11.5px] font-semibold text-bad">
+        {side ? <SideTag side={side} /> : <span className="ml-1" />}
+        키 {s.size}개 다름
+      </span>
+    ) : null;
+  const arrow = (d: 'up' | 'down') => (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+      <path d={d === 'up' ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} />
+    </svg>
+  );
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-      <span className="font-mono tabular-nums">
-        {cur.folder ? `${folderLabel(cur.folder)} · ` : ''}#{String(cur.no).padStart(2, '0')}
-      </span>
-      {pair ? (
+    <PaneHeader
+      title={<>케이스 <span className="tabular-nums text-muted">#{String(cur.no).padStart(2, '0')}</span></>}
+      count={cur.folder ? folderLabel(cur.folder) : undefined}
+      actions={
         <>
-          {cur.failA.size > 0 && <span className="flex items-center gap-1"><SideTag side="A" />{failN(cur.failA)}</span>}
-          {cur.failB.size > 0 && <span className="flex items-center gap-1"><SideTag side="B" />{failN(cur.failB)}</span>}
+          {pair ? [failChip(cur.failA, 'A'), failChip(cur.failB, 'B')] : failChip(cur.failA)}
+          <span className="ml-1 text-xs tabular-nums text-muted">{idx + 1} / {count}</span>
+          <Button variant="secondary" size="sm" className="!px-2" disabled={idx <= 0} onClick={() => step(-1)} aria-label="이전 케이스" title="이전 케이스 (↑)">{arrow('up')}</Button>
+          <Button variant="secondary" size="sm" className="!px-2" disabled={idx >= count - 1} onClick={() => step(1)} aria-label="다음 케이스" title="다음 케이스 (↓)">{arrow('down')}</Button>
         </>
-      ) : (
-        failN(cur.failA)
-      )}
-      <span className="ml-auto flex items-center gap-1.5">
-        <span className="tabular-nums">{idx + 1} / {count}</span>
-        <button type="button" className={nav} disabled={idx <= 0} onClick={() => step(-1)} aria-label="이전 케이스" title="이전 케이스 (↑)">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M4 10l4-4 4 4" /></svg>
-        </button>
-        <button type="button" className={nav} disabled={idx >= count - 1} onClick={() => step(1)} aria-label="다음 케이스" title="다음 케이스 (↓)">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M4 6l4 4 4-4" /></svg>
-        </button>
-      </span>
-    </div>
+      }
+    />
   );
 }
 
@@ -423,10 +423,10 @@ function CaseHead({ cur, idx, count, step, pair }: { cur: Item; idx: number; cou
 
 function FormBlock({ label, children, className }: { label?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('space-y-1.5', className)}>
+    <section className={cn('space-y-2 border-b border-line px-4 py-4', className)}>
       {label && <div className={LABEL}>{label}</div>}
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -435,7 +435,7 @@ function RunButton({
 }: { running: boolean; cancelling: boolean; disabled: boolean; onRun: () => void; onCancel: () => void; children: ReactNode }) {
   return (
     <Button
-      size="md"
+      size="lg"
       variant={running ? 'secondary' : 'primary'}
       className="w-full whitespace-nowrap"
       disabled={running ? cancelling : disabled}
@@ -480,11 +480,11 @@ function ManualFields({ message, setMessage, expected, setExpected, wantsExpecte
 
 /** 실행 화면의 틀: 왼쪽 실행 조건 → 가운데 고른 케이스 → 오른쪽 결과. 조건을 정해
  * 돌리면 결과가 오른쪽에 쌓이고, 거기서 고른 케이스가 가운데에 펼쳐진다. */
-function Frame({ id, form, center, results, status }: { id: string; form: ReactNode; center: ReactNode; results: ReactNode; status: ReactNode }) {
+function Frame({ id, form, head, center, results, status }: { id: string; form: ReactNode; head: ReactNode; center: ReactNode; results: ReactNode; status: ReactNode }) {
   return (
     <Panes
       left={form}
-      center={<PaneBody className="px-6 py-5">{center}</PaneBody>}
+      center={<>{head}<PaneBody className="px-6 py-5">{center}</PaneBody></>}
       right={results}
       footer={status}
       leftW={320}
@@ -494,15 +494,8 @@ function Frame({ id, form, center, results, status }: { id: string; form: ReactN
   );
 }
 
-/** 결과 칸 위쪽의 한 덩어리 — 이름표 하나와 그 내용. */
-function Block({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section className={cn('space-y-2 border-b border-line px-4 py-3.5', className)}>
-      <div className={LABEL}>{label}</div>
-      {children}
-    </section>
-  );
-}
+/** 결과 칸 위쪽의 한 덩어리 — 다른 탭의 옆 칸과 같은 조각. */
+const Block = PaneSection;
 
 /** 무엇에 보냈나 — 부른 API 가 제목, 바꿔 보낸 것(노드 · 버전 · 모델)이 그 아래. */
 function TargetBlock({ api, apiHint, change, changeHint }: { api: ReactNode; apiHint?: string | null; change?: ReactNode; changeHint?: string | null }) {
@@ -680,6 +673,7 @@ export function SingleWorkbench({ active }: { active: boolean }) {
   );
 
   const manualView = s.source === 'manual' && view === 'manual';
+  const head = manualView ? <PaneHeader title="직접 입력" /> : cur && cur.a ? <CaseHead cur={cur} idx={idx} count={visible.length} step={step} pair={false} /> : <PaneHeader title="케이스" />;
   const center = manualView ? (
     <div className="space-y-4">
       {s.callError && <ErrBox msg={s.callError} />}
@@ -692,7 +686,6 @@ export function SingleWorkbench({ active }: { active: boolean }) {
       {s.detail?.error_msg && !running && <ErrBox msg={s.detail.error_msg} />}
       {cur && cur.a ? (
         <div>
-          <CaseHead cur={cur} idx={idx} count={visible.length} step={step} pair={false} />
           <div className="overflow-hidden rounded-md border border-line bg-surface shadow-sm">
             <CaseTable
               key={`${cur.key}:${running ? 'live' : s.detail?.ragas_run_id}`}
@@ -707,7 +700,7 @@ export function SingleWorkbench({ active }: { active: boolean }) {
       ) : running ? (
         <div className="py-16 text-center"><PendingHint label="답변 생성 중…" /></div>
       ) : (
-        <EmptyState label={s.detail ? '케이스를 고르세요' : 'Run evaluation'} />
+        <PaneEmpty icon={s.detail ? 'pickRight' : 'empty'}>{s.detail ? '오른쪽 결과에서 케이스를 고르세요' : '왼쪽에서 조건을 정하고 실행하세요'}</PaneEmpty>
       )}
     </div>
   );
@@ -715,7 +708,7 @@ export function SingleWorkbench({ active }: { active: boolean }) {
   const form = (
     <>
     <PaneHeader title="실행 조건" />
-    <PaneBody className="space-y-4 px-4 py-4">
+    <PaneBody>
       <FormBlock label="대상">
         <SegToggle
           value={s.target}
@@ -774,19 +767,6 @@ export function SingleWorkbench({ active }: { active: boolean }) {
 
       <ScoreBlock scoreOn={s.scoreOn} setScoreOn={s.setScoreOn} metrics={s.metrics} setMetrics={s.setMetrics} />
 
-      <div className="space-y-1.5 border-t border-line pt-4">
-        {s.source === 'dataset' ? (
-          <RunButton running={running} cancelling={s.cancelling} disabled={!s.canRun} onRun={s.run} onCancel={s.cancel}>
-            <PlayIcon />
-            {s.data.count != null ? `${s.data.count}건 실행` : '실행'}
-          </RunButton>
-        ) : (
-          <Button size="md" className="w-full" disabled={!s.canCall} onClick={() => { setView('manual'); void s.call(); }}>
-            {s.callStatus === 'running' ? '호출 중…' : '호출'}
-          </Button>
-        )}
-        {s.modelErr && <p className="text-caption text-bad">{s.modelErr}</p>}
-      </div>
 
       {s.picking && s.datasetId != null && (
         <CasePickerModal
@@ -798,6 +778,19 @@ export function SingleWorkbench({ active }: { active: boolean }) {
         />
       )}
     </PaneBody>
+    <div className="shrink-0 space-y-1.5 border-t border-line bg-surface px-4 py-3">
+      {s.source === 'dataset' ? (
+        <RunButton running={running} cancelling={s.cancelling} disabled={!s.canRun} onRun={s.run} onCancel={s.cancel}>
+          <PlayIcon />
+          {s.data.count != null ? `${s.data.count}건 실행` : '실행'}
+        </RunButton>
+      ) : (
+        <Button size="lg" className="w-full" disabled={!s.canCall} onClick={() => { setView('manual'); void s.call(); }}>
+          {s.callStatus === 'running' ? '호출 중…' : '호출'}
+        </Button>
+      )}
+      {s.modelErr && <p className="text-caption text-bad">{s.modelErr}</p>}
+    </div>
     </>
   );
 
@@ -814,7 +807,7 @@ export function SingleWorkbench({ active }: { active: boolean }) {
     </>
   );
 
-  return <Frame id="single" form={form} center={center} results={results} status={status} />;
+  return <Frame id="single" form={form} head={head} center={center} results={results} status={status} />;
 }
 
 // ---- Pair -------------------------------------------------------------------
@@ -904,6 +897,7 @@ export function PairWorkbench({ active }: { active: boolean }) {
   );
 
   const manualView = c.source === 'manual' && view === 'manual';
+  const head = manualView ? <PaneHeader title="직접 입력" /> : cur && baseA && baseB ? <CaseHead cur={cur} idx={idx} count={visible.length} step={step} pair /> : <PaneHeader title="케이스" />;
   const center = manualView ? (
     <div className="space-y-4">
       {c.callError && <ErrBox msg={c.callError} />}
@@ -926,7 +920,6 @@ export function PairWorkbench({ active }: { active: boolean }) {
       {c.error && <ErrBox msg={c.error} />}
       {cur && baseA && baseB ? (
         <div>
-          <CaseHead cur={cur} idx={idx} count={visible.length} step={step} pair />
           <div className="overflow-hidden rounded-md border border-line bg-surface shadow-sm">
             <CaseCompareTable
               key={`${cur.key}:${running ? 'live' : settled?.a.ragas_run_id}`}
@@ -944,7 +937,7 @@ export function PairWorkbench({ active }: { active: boolean }) {
       ) : running ? (
         <div className="py-16 text-center"><PendingHint label="답변 생성 중…" /></div>
       ) : (
-        <EmptyState label={settled ? '케이스를 고르세요' : 'Run comparison'} />
+        <PaneEmpty icon={settled ? 'pickRight' : 'empty'}>{settled ? '오른쪽 결과에서 케이스를 고르세요' : '왼쪽에서 A · B 를 정하고 실행하세요'}</PaneEmpty>
       )}
     </div>
   );
@@ -952,7 +945,7 @@ export function PairWorkbench({ active }: { active: boolean }) {
   const form = (
     <>
     <PaneHeader title="실행 조건" />
-    <PaneBody className="space-y-4 px-4 py-4">
+    <PaneBody>
       <FormBlock label="A · B 로 가를 것">
         <SegToggle
           value={c.mode}
@@ -1018,20 +1011,20 @@ export function PairWorkbench({ active }: { active: boolean }) {
 
       <ScoreBlock scoreOn={c.scoreOn} setScoreOn={c.setScoreOn} metrics={c.metrics} setMetrics={c.setMetrics} />
 
-      <div className="space-y-1.5 border-t border-line pt-4">
-        {c.source === 'dataset' ? (
-          <RunButton running={running} cancelling={c.cancelling} disabled={!c.canRun} onRun={() => void c.run()} onCancel={() => void c.cancel()}>
-            <PlayIcon />
-            {c.data.count != null ? `${c.data.count}건 × A · B 실행` : 'A · B 실행'}
-          </RunButton>
-        ) : (
-          <Button size="md" className="w-full" disabled={!c.canCall} onClick={() => { setView('manual'); void c.callAb(); }}>
-            {c.callStatus === 'running' ? '호출 중…' : 'A · B 호출'}
-          </Button>
-        )}
-        {c.modelErr && <p className="text-caption text-bad">{c.modelErr}</p>}
-      </div>
     </PaneBody>
+    <div className="shrink-0 space-y-1.5 border-t border-line bg-surface px-4 py-3">
+      {c.source === 'dataset' ? (
+        <RunButton running={running} cancelling={c.cancelling} disabled={!c.canRun} onRun={() => void c.run()} onCancel={() => void c.cancel()}>
+          <PlayIcon />
+          {c.data.count != null ? `${c.data.count}건 × A · B 실행` : 'A · B 실행'}
+        </RunButton>
+      ) : (
+        <Button size="lg" className="w-full" disabled={!c.canCall} onClick={() => { setView('manual'); void c.callAb(); }}>
+          {c.callStatus === 'running' ? '호출 중…' : 'A · B 호출'}
+        </Button>
+      )}
+      {c.modelErr && <p className="text-caption text-bad">{c.modelErr}</p>}
+    </div>
     </>
   );
 
@@ -1048,5 +1041,5 @@ export function PairWorkbench({ active }: { active: boolean }) {
     </>
   );
 
-  return <Frame id="pair" form={form} center={center} results={results} status={status} />;
+  return <Frame id="pair" form={form} head={head} center={center} results={results} status={status} />;
 }

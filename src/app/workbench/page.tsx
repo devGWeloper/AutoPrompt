@@ -69,6 +69,7 @@ export default function WorkbenchPage() {
 
   const tabBtn = (t: TabDef) => {
     const on = tab === t.id;
+    const icon = <span className={cn('shrink-0', on ? 'text-accent' : 'opacity-70')}>{t.icon}</span>;
     return (
       <button
         key={t.id}
@@ -76,48 +77,61 @@ export default function WorkbenchPage() {
         onClick={() => open(t.id)}
         aria-current={on ? 'page' : undefined}
         className={cn(
-          'flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors',
-          on ? 'bg-surface font-semibold text-ink shadow-seg' : 'font-medium text-muted hover:text-ink',
+          'relative flex h-full items-center gap-1.5 whitespace-nowrap px-3.5 text-[13.5px] transition-colors',
+          on
+            ? 'font-semibold text-ink after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-accent'
+            : 'font-medium text-muted hover:text-ink',
         )}
       >
-        <span className={cn('shrink-0', on ? 'text-accent' : 'opacity-80')}>{t.icon}</span>
+        {icon}
         {t.label}
       </button>
     );
   };
-  const track = 'flex shrink-0 items-center gap-0.5 rounded-[8px] bg-surface-3 p-[3px]';
+
+  const brand = (
+    <Link href="/" className="flex shrink-0 items-center gap-2 text-[16px] font-bold tracking-[-0.2px]" title="기존 화면으로">
+      <BrandMark />
+      <span className="text-ink">
+        Test<span className="bg-gradient-to-br from-accent to-chroma-purple bg-clip-text text-transparent">X</span>
+      </span>
+    </Link>
+  );
+  const tail = (
+    <div className="ml-auto flex shrink-0 items-center gap-3">
+      <StatusBadges />
+      <span aria-hidden className="h-5 w-px bg-line" />
+      <Link href="/" className="text-xs text-muted transition-colors hover:text-ink">기존 화면</Link>
+    </div>
+  );
+
+  const screens = (
+    <main className="min-h-0 min-w-0 flex-1">
+      {opened.has('single') && (
+        <div className={cn('h-full', tab !== 'single' && 'hidden')}><SingleWorkbench active={tab === 'single'} /></div>
+      )}
+      {opened.has('pair') && (
+        <div className={cn('h-full', tab !== 'pair' && 'hidden')}><PairWorkbench active={tab === 'pair'} /></div>
+      )}
+      {tab === 'datasets' && <DatasetsWorkbench />}
+      {tab === 'records' && <RecordsWorkbench />}
+      {tab === 'prompt' && <PromptWorkbench />}
+      {tab === 'settings' && <SettingsWorkbench />}
+    </main>
+  );
 
   return (
     <div className="flex min-h-screen flex-col lg:h-screen">
-      <header className="relative z-10 flex h-14 shrink-0 items-center gap-6 border-b border-line bg-gradient-to-b from-white to-[#fbfcfe] px-4 shadow-topbar">
-        <Link href="/" className="flex shrink-0 items-center gap-2 text-[16px] font-bold tracking-[-0.2px]" title="기존 화면으로">
-          <BrandMark />
-          <span className="text-ink">
-            Test<span className="bg-gradient-to-br from-accent to-chroma-purple bg-clip-text text-transparent">X</span>
-          </span>
-        </Link>
-        <nav aria-label="주 메뉴" className="flex min-w-0 items-center gap-2 overflow-x-auto">
-          <div className={track}>{RUN_TABS.map(tabBtn)}</div>
-          <div className={track}>{DATA_TABS.map(tabBtn)}</div>
+      <header className="relative z-10 flex h-14 shrink-0 items-center gap-6 border-b border-line bg-surface px-4">
+        {brand}
+        <nav aria-label="주 메뉴" className="flex h-full min-w-0 items-center overflow-x-auto">
+          {RUN_TABS.map(tabBtn)}
+          <span aria-hidden className="mx-2 h-5 w-px shrink-0 bg-line" />
+          {DATA_TABS.map(tabBtn)}
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-3">
-          <StatusBadges />
-          <span aria-hidden className="h-5 w-px bg-line" />
-          <Link href="/" className="text-xs text-muted transition-colors hover:text-ink">기존 화면</Link>
-        </div>
+        {tail}
       </header>
-      <main className="min-h-0 flex-1">
-        {opened.has('single') && (
-          <div className={cn('h-full', tab !== 'single' && 'hidden')}><SingleWorkbench active={tab === 'single'} /></div>
-        )}
-        {opened.has('pair') && (
-          <div className={cn('h-full', tab !== 'pair' && 'hidden')}><PairWorkbench active={tab === 'pair'} /></div>
-        )}
-        {tab === 'datasets' && <DatasetsWorkbench />}
-        {tab === 'records' && <RecordsWorkbench />}
-        {tab === 'prompt' && <PromptWorkbench />}
-        {tab === 'settings' && <SettingsWorkbench />}
-      </main>
+      {screens}
     </div>
   );
 }

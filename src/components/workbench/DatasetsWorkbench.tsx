@@ -3,18 +3,18 @@
 // Datasets 를 워크벤치 배치로: 데이터셋 · 폴더 | 케이스 목록 | 고른 케이스 편집.
 // 무엇을 만들고 고치고 옮기는지는 기존 화면과 같은 훅(useDatasetsWorkspace)이 한다.
 
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Field';
 import { cn } from '@/lib/cn';
 import CaseImportModal from '@/components/ragas/CaseImportModal';
-import { EMPTY } from '@/components/ragas/caseFields';
+import { EMPTY, type Fields } from '@/components/ragas/caseFields';
 import {
-  DEL_FOLDER_TITLE, DeleteButton, FieldsEditor, IconBtn, IconDelete, PickBox, UndoToast, strayTitle,
+  DEL_FOLDER_TITLE, DeleteButton, IconBtn, IconDelete, PickBox, UndoToast, strayTitle,
   useDatasetsWorkspace,
 } from '@/components/ragas/DatasetsPanel';
-import { ErrBox, folderLabel, oneLine, PencilIcon, UNFILED } from '@/components/ragas/shared';
-import { PaneBody, PaneEmpty, PaneHeader, Panes, rowCls } from './Panes';
+import { Chevron, ErrBox, folderLabel, oneLine, PencilIcon, UNFILED } from '@/components/ragas/shared';
+import { COUNT_PILL, PaneBody, PaneEmpty, PaneFooter, PaneHeader, Panes, rowCls, TREE_CHILDREN, treeGroupCls, treeHeadCls, treeItemCls } from './Panes';
 
 export default function DatasetsWorkbench() {
   const w = useDatasetsWorkspace();
@@ -43,7 +43,7 @@ export default function DatasetsWorkbench() {
         count={datasets.length}
         actions={<Button variant="secondary" size="sm" onClick={startCreate}>{w.creating ? '취소' : '새로 만들기'}</Button>}
       />
-      <PaneBody className="py-1.5">
+      <PaneBody className="py-2">
         {w.creating && (
           <div className="mx-2 mb-1.5 space-y-1.5 rounded-md border border-line bg-surface-2 p-2.5">
             <Input
@@ -108,18 +108,27 @@ export default function DatasetsWorkbench() {
             );
           }
           return (
-            <Fragment key={d.dataset_id}>
+            <div key={d.dataset_id} className={treeGroupCls(on)}>
               <div className="group relative">
-                <button type="button" onClick={() => { setSelDataset(d.dataset_id); setFolder(null); }} title={on ? '전체 케이스' : undefined} className={cn(rowCls(on && folder === null), 'flex items-start gap-2 px-4 py-2')}>
+                <button
+                  type="button"
+                  onClick={() => { setSelDataset(d.dataset_id); setFolder(null); }}
+                  className={treeHeadCls(on)}
+                >
+                  <Chevron open={on} className="mt-[3px]" />
                   <span className="min-w-0 flex-1">
-                    <span className={cn('block truncate text-sm', on ? 'font-semibold text-ink' : 'text-ink')}>{d.dataset_nm}</span>
+                    <span className={cn('block truncate text-[14px]', on ? 'font-semibold text-ink' : 'font-medium text-ink')}>{d.dataset_nm}</span>
                     {!!(d.description ?? '').trim() && (
-                      <span className="mt-0.5 block truncate text-[11.5px] text-muted" title={d.description ?? undefined}>{d.description}</span>
+                      <span className={cn('mt-0.5 block text-[12px] leading-snug text-muted', on ? 'line-clamp-2' : 'truncate')} title={d.description ?? undefined}>
+                        {d.description}
+                      </span>
                     )}
                   </span>
-                  <span className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-soft group-hover:invisible">{d.case_count ?? '—'}</span>
+                  <span className={cn(COUNT_PILL, 'mt-[2px] group-hover:invisible')}>
+                    {d.case_count ?? '—'}
+                  </span>
                 </button>
-                <span className="absolute right-2 top-1.5 hidden items-center gap-0.5 group-focus-within:flex group-hover:flex">
+                <span className="absolute right-1.5 top-2 hidden items-center gap-0.5 group-focus-within:flex group-hover:flex">
                   <IconBtn title="이름 · 목적 수정" onClick={() => { w.setRenameId(d.dataset_id); w.setRenameVal(d.dataset_nm); w.setDescVal(d.description ?? ''); }}>
                     <PencilIcon />
                   </IconBtn>
@@ -129,10 +138,15 @@ export default function DatasetsWorkbench() {
 
               {/* 열린 데이터셋 하나만 폴더를 편다 — 두 나무를 한꺼번에 보는 일이 없다. */}
               {on && (
-                <div className="pb-1.5">
+                <div className={TREE_CHILDREN}>
+                  <button type="button" onClick={() => setFolder(null)} className={treeItemCls(folder === null)}>
+                    <AllIcon />
+                    <span className="min-w-0 flex-1 truncate">전체</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-soft">{d.case_count ?? ''}</span>
+                  </button>
                   {cats.map((c) =>
                     w.folderEditId != null && w.folderEditId === c.type_id ? (
-                      <div key={c.type_cd} className="py-1 pl-8 pr-2">
+                      <div key={c.type_cd} className="py-0.5">
                         <Input
                           autoFocus
                           value={w.folderVal}
@@ -150,19 +164,15 @@ export default function DatasetsWorkbench() {
                       </div>
                     ) : (
                       <div key={c.type_cd} className="group relative">
-                        <button
-                          type="button"
-                          onClick={() => setFolder(c.type_cd)}
-                          title={strayTitle(c)}
-                          className={cn(rowCls(folder === c.type_cd), 'flex items-center gap-2 py-1.5 pl-8 pr-4 text-[13px]')}
-                        >
+                        <button type="button" onClick={() => setFolder(c.type_cd)} title={strayTitle(c)} className={treeItemCls(folder === c.type_cd)}>
+                          <FolderIcon />
                           <span className="min-w-0 flex-1 truncate">{folderLabel(c.type_cd)}</span>
                           <span className={cn('shrink-0 text-xs tabular-nums text-muted-soft', c.type_id !== null && 'group-hover:invisible')}>
                             {c.case_count}
                           </span>
                         </button>
                         {c.type_id !== null && (
-                          <span className="absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 group-focus-within:flex group-hover:flex">
+                          <span className="absolute right-1 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 group-focus-within:flex group-hover:flex">
                             <IconBtn title="폴더 이름 변경" onClick={() => { w.setFolderEditId(c.type_id!); w.setFolderVal(c.type_cd); }}>
                               <PencilIcon />
                             </IconBtn>
@@ -173,11 +183,12 @@ export default function DatasetsWorkbench() {
                     ),
                   )}
                   {w.newFolder === null ? (
-                    <button type="button" onClick={() => w.setNewFolder('')} className="w-full py-1.5 pl-8 pr-4 text-left text-[13px] text-muted-soft transition-colors hover:bg-surface-2 hover:text-ink">
-                      폴더 추가
+                    <button type="button" onClick={() => w.setNewFolder('')} className={cn(treeItemCls(false), '!text-muted hover:!text-ink')}>
+                      <PlusIcon />
+                      <span>폴더 추가</span>
                     </button>
                   ) : (
-                    <div className="py-1 pl-8 pr-2">
+                    <div className="py-0.5">
                       <Input
                         autoFocus
                         value={w.newFolder}
@@ -191,23 +202,23 @@ export default function DatasetsWorkbench() {
                   )}
                 </div>
               )}
-            </Fragment>
+            </div>
           );
         })}
-        {datasets.length === 0 && !w.creating && <PaneEmpty>새로 만들기로 첫 데이터셋을 만드세요</PaneEmpty>}
+        {datasets.length === 0 && !w.creating && <PaneEmpty action={<Button size="sm" onClick={startCreate}>새로 만들기</Button>}>아직 데이터셋이 없습니다</PaneEmpty>}
       </PaneBody>
     </>
   );
 
   // ---- 가운데: 케이스 목록 ------------------------------------------------------
   const center = selected == null ? (
-    <PaneEmpty>왼쪽에서 데이터셋을 고르세요</PaneEmpty>
+    <PaneEmpty icon="pick">왼쪽에서 데이터셋을 고르세요</PaneEmpty>
   ) : (
     <>
       <PaneHeader
         className="bg-surface"
         title={<>{selected.dataset_nm}{folder !== null && <span className="font-normal text-muted"> / {folderLabel(folder)}</span>}</>}
-        count={`${inFolder.length}건`}
+        count={inFolder.length}
         actions={
           <>
             <Button variant="secondary" size="sm" disabled={busy} onClick={() => w.setImporting(true)}>올리기</Button>
@@ -281,9 +292,22 @@ export default function DatasetsWorkbench() {
       <PaneBody>
         {error && <div className="p-4"><ErrBox msg={error} /></div>}
         {loading ? (
-          <PaneEmpty>불러오는 중…</PaneEmpty>
+          <PaneEmpty icon="none">불러오는 중…</PaneEmpty>
         ) : rows.length === 0 ? (
-          <PaneEmpty>{cases.length === 0 ? '올리기나 케이스 추가로 케이스를 넣으세요' : '검색 결과가 없습니다'}</PaneEmpty>
+          cases.length === 0 ? (
+          <PaneEmpty
+            action={
+              <span className="flex gap-2">
+                <Button size="sm" onClick={openAdd}>케이스 추가</Button>
+                <Button variant="secondary" size="sm" onClick={() => w.setImporting(true)}>올리기</Button>
+              </span>
+            }
+          >
+            아직 케이스가 없습니다
+          </PaneEmpty>
+        ) : (
+          <PaneEmpty icon="search">검색 결과가 없습니다</PaneEmpty>
+        )
         ) : (
           <div className="bg-surface">
             {groups.map(({ cat, items }) => {
@@ -292,7 +316,7 @@ export default function DatasetsWorkbench() {
               return (
                 <Fragment key={cat}>
                   {folder === null && (
-                    <div className="group/case sticky top-0 z-[1] flex items-center gap-2.5 border-b border-line bg-surface-2 px-4 py-1.5">
+                    <div className="group/case sticky top-0 z-[1] flex h-9 items-center gap-2.5 border-b border-line bg-surface-2/95 px-4 backdrop-blur-sm">
                       <span className={cn('flex transition-opacity', pickReveal)}>
                         <PickBox
                           label={`${folderLabel(cat)} 전체 선택`}
@@ -301,8 +325,8 @@ export default function DatasetsWorkbench() {
                           onChange={() => togglePick(ids, nPicked < ids.length)}
                         />
                       </span>
-                      <span className="text-xs font-semibold text-ink">{folderLabel(cat)}</span>
-                      <span className="text-[11px] tabular-nums text-muted-soft">{items.length}</span>
+                      <span className="text-[12.5px] font-semibold text-ink">{folderLabel(cat)}</span>
+                      <span className={COUNT_PILL}>{items.length}</span>
                     </div>
                   )}
                   {items.map(({ c, p, n }) => {
@@ -311,26 +335,32 @@ export default function DatasetsWorkbench() {
                     const gt = (p.groundTruth ?? c.expected_output ?? '').trim();
                     return (
                       <div key={c.case_id} className={cn(rowCls(on), 'group/case flex items-start border-b border-line', checked && !on && 'bg-surface-2')}>
-                        <label className={cn('flex shrink-0 cursor-pointer py-3 pl-4 pr-1 transition-opacity', pickReveal)}>
+                        <label className={cn('flex shrink-0 cursor-pointer pb-3 pl-4 pr-1 pt-[15px] transition-opacity', pickReveal)}>
                           <PickBox label="선택" checked={checked} onChange={() => togglePick([c.case_id], !checked)} />
                         </label>
                         <button
                           type="button"
                           onClick={() => { setAdding(false); if (editId !== c.case_id) w.openEdit(c); }}
-                          className="grid min-w-0 flex-1 grid-cols-[24px_minmax(0,1fr)_minmax(0,0.8fr)] items-start gap-x-3 py-2.5 pl-2 pr-4 text-left"
+                          className="grid min-w-0 flex-1 grid-cols-[28px_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1.5 py-3 pl-1.5 pr-4 text-left"
                         >
-                          <span className="pt-px text-[11.5px] tabular-nums text-muted-soft">{n}</span>
-                          <span className="min-w-0 truncate text-sm text-ink">
-                            {p.question || <span className="text-muted">(질문 없음)</span>}
+                          <span className="text-[11.5px] tabular-nums text-muted-soft">{n}</span>
+                          <span className={cn('line-clamp-2 min-w-0 text-[14px] leading-snug', on ? 'font-semibold text-ink' : 'font-medium text-ink')}>
+                            {p.question || <span className="font-normal text-muted">(질문 없음)</span>}
                           </span>
-                          <span className="min-w-0 truncate pt-0.5 font-mono text-xs text-muted">
-                            {gt ? oneLine(gt) : <span className="font-sans text-muted-soft">정답 없음</span>}
+                          <span className="col-start-2 grid min-w-0 grid-cols-[30px_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 text-[12px]">
+                            <span className="text-muted-soft">정답</span>
+                            {gt ? (
+                              <span className="min-w-0 truncate font-mono text-[11.5px] text-body">{oneLine(gt)}</span>
+                            ) : (
+                              <span className="text-warn">없음</span>
+                            )}
+                            {!!c.eval_criteria?.trim() && (
+                              <>
+                                <span className="text-muted-soft">목적</span>
+                                <span className="min-w-0 truncate text-muted">{oneLine(c.eval_criteria)}</span>
+                              </>
+                            )}
                           </span>
-                          {!!c.eval_criteria?.trim() && (
-                            <span className="col-span-2 col-start-2 mt-1 min-w-0 truncate text-[12px] text-muted">
-                              {oneLine(c.eval_criteria)}
-                            </span>
-                          )}
                         </button>
                       </div>
                     );
@@ -345,33 +375,42 @@ export default function DatasetsWorkbench() {
   );
 
   // ---- 오른쪽: 고른 케이스 / 새 케이스 ------------------------------------------
+  const closeAdd = () => { setDraft(EMPTY); setAdding(false); };
   const right = adding ? (
     <>
-      <PaneHeader title="케이스 추가" actions={<Button variant="secondary" size="sm" onClick={() => { setDraft(EMPTY); setAdding(false); }}>닫기</Button>} />
-      <PaneBody className="space-y-4 px-4 py-4">
-        <FieldsEditor value={draft} onChange={setDraft} autoFocus categories={folderNames} />
-        <div className="flex justify-end gap-2 border-t border-line pt-3">
-          <Button variant="secondary" size="sm" onClick={() => { setDraft(EMPTY); setAdding(false); }}>취소</Button>
-          <Button size="sm" disabled={!draft.question.trim() || busy} onClick={w.addCase}>추가</Button>
-        </div>
+      <PaneHeader title="케이스 추가" count={folder !== null && folder !== UNFILED ? folderLabel(folder) : undefined} />
+      <PaneBody>
+        <CaseForm value={draft} onChange={setDraft} autoFocus categories={folderNames} />
       </PaneBody>
+      <PaneFooter className="px-5">
+        <Button size="sm" disabled={!draft.question.trim() || busy} onClick={w.addCase}>추가</Button>
+        <Button variant="secondary" size="sm" onClick={closeAdd}>취소</Button>
+      </PaneFooter>
     </>
   ) : editRow ? (
     <>
-      <PaneHeader title={<>케이스 <span className="tabular-nums text-muted">#{editRow.n}</span></>} actions={<Button variant="secondary" size="sm" onClick={() => setEditId(null)}>닫기</Button>} />
-      <PaneBody className="space-y-4 px-4 py-4">
-        <FieldsEditor value={edit} onChange={setEdit} categories={folderNames} />
-        <div className="flex items-center gap-2 border-t border-line pt-3">
-          <Button variant="secondary" size="sm" onClick={() => w.duplicate(editRow.c)} title="이 케이스를 새 케이스 칸에 복사합니다">복제</Button>
-          <DeleteButton label="삭제" onConfirm={() => w.delCase(editRow.c.case_id)} />
-          <Button size="sm" className="ml-auto" disabled={!edit.question.trim() || busy} onClick={() => w.saveCase(editRow.c.case_id)}>저장</Button>
-        </div>
+      <PaneHeader
+        title={<>케이스 <span className="tabular-nums text-muted">#{editRow.n}</span></>}
+        count={editRow.c.case_type ? folderLabel(editRow.c.case_type) : undefined}
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => w.duplicate(editRow.c)} title="이 케이스를 새 케이스 칸에 복사합니다">복제</Button>
+            <DeleteButton label="삭제" onConfirm={() => w.delCase(editRow.c.case_id)} />
+          </>
+        }
+      />
+      <PaneBody>
+        <CaseForm value={edit} onChange={setEdit} categories={folderNames} />
       </PaneBody>
+      <PaneFooter className="px-5">
+        <Button size="sm" disabled={!edit.question.trim() || busy} onClick={() => w.saveCase(editRow.c.case_id)}>저장</Button>
+        <Button variant="secondary" size="sm" onClick={() => setEditId(null)}>닫기</Button>
+      </PaneFooter>
     </>
   ) : (
     <>
       <PaneHeader title="케이스" />
-      <PaneEmpty>{selected ? '목록에서 케이스를 고르면 여기서 고칩니다' : ' '}</PaneEmpty>
+      selected ? <PaneEmpty icon="pick">목록에서 케이스를 고르세요</PaneEmpty> : null
     </>
   );
 
@@ -386,3 +425,77 @@ export default function DatasetsWorkbench() {
   );
 }
 
+// ---- 왼쪽 나무의 조각 ---------------------------------------------------------
+
+const ico = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, className: 'shrink-0 opacity-80' };
+
+function AllIcon() {
+  return <svg {...ico}><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></svg>;
+}
+function FolderIcon() {
+  return <svg {...ico}><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.4 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></svg>;
+}
+function PlusIcon() {
+  return <svg {...ico}><path d="M8 3.5v9M3.5 8h9" /></svg>;
+}
+
+// ---- 오른쪽 칸의 케이스 폼 -------------------------------------------------------
+
+/** 폼의 한 묶음 — 이름표와 그 아래 입력칸들. 묶음 사이는 선 하나로 가른다. */
+function FormGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 border-b border-line px-5 py-4 last:border-b-0">
+      <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="flex items-baseline gap-2 text-[12px] font-medium text-muted">
+        {label}
+        {hint && <span className="ml-auto text-[11.5px] font-normal text-muted-soft">{hint}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+/** 기존 화면의 FieldsEditor 와 같은 값(Fields)을 고친다 — 넓어진 칸에 맞춰 묶음별로 세웠을 뿐이다. */
+function CaseForm({ value, onChange, autoFocus, categories }: { value: Fields; onChange: (f: Fields) => void; autoFocus?: boolean; categories: string[] }) {
+  const set = (patch: Partial<Fields>) => onChange({ ...value, ...patch });
+  const ctxN = value.contexts.split('\n').filter((l) => l.trim()).length;
+  return (
+    <>
+      <FormGroup title="입력">
+        <Field label={<>질문 <span className="text-bad">*</span></>}>
+          <Textarea autoFocus={autoFocus} value={value.question} onChange={(e) => set({ question: e.target.value })} rows={3} placeholder="평가할 질문" className="w-full text-sm leading-relaxed" />
+        </Field>
+        <Field label="Contexts" hint={ctxN > 0 ? `${ctxN}줄` : '한 줄에 하나'}>
+          <Textarea value={value.contexts} onChange={(e) => set({ contexts: e.target.value })} rows={3} placeholder={'Context 1\nContext 2'} className="w-full text-sm" />
+        </Field>
+      </FormGroup>
+      <FormGroup title="정답">
+        <Textarea value={value.groundTruth} onChange={(e) => set({ groundTruth: e.target.value })} rows={8} placeholder="기대 답변" aria-label="정답" className="w-full font-mono text-xs leading-relaxed" />
+      </FormGroup>
+      <FormGroup title="분류">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <Field label="목적">
+            <Input value={value.criteria} onChange={(e) => set({ criteria: e.target.value })} placeholder="이 케이스로 무엇을 확인하나" className="h-9 w-full text-sm" />
+          </Field>
+          <Field label="폴더">
+            <Select value={value.category} onChange={(e) => set({ category: e.target.value })} className="h-9 !w-full text-sm">
+              <option value="">폴더 없음</option>
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+              {value.category !== '' && !categories.includes(value.category) && (
+                <option value={value.category}>{value.category} (목록에 없음)</option>
+              )}
+            </Select>
+          </Field>
+        </div>
+      </FormGroup>
+    </>
+  );
+}

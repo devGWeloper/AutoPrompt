@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import Modal from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -22,6 +22,9 @@ import { setRoleCatalog } from '@/components/ragas/ModelPicker';
 
 // ---- small shared pieces ---------------------------------------------------
 
+/** 워크벤치처럼 칸 하나를 통째로 쓰는 자리에서는 카드 없이 칸 제목줄 모양으로 선다. */
+export const SettingsBare = createContext(false);
+
 /** Section frame: name + count + the section's own action, then its rows. */
 function Section({
   title,
@@ -34,6 +37,19 @@ function Section({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const bare = useContext(SettingsBare);
+  if (bare) {
+    return (
+      <div className="min-h-full bg-surface">
+        <div className="sticky top-0 z-[1] flex min-h-[48px] items-center gap-2 border-b border-line bg-surface px-5">
+          <h2 className="text-[15px] font-bold tracking-[-0.2px] text-ink">{title}</h2>
+          <span className="rounded-full bg-surface-3 px-1.5 py-px text-[11px] font-semibold tabular-nums text-muted">{count}</span>
+          {action && <div className="ml-auto">{action}</div>}
+        </div>
+        {children}
+      </div>
+    );
+  }
   return (
     <Card>
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">

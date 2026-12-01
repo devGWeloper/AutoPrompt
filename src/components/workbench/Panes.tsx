@@ -162,9 +162,13 @@ export function PaneHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('flex min-h-[48px] shrink-0 items-center gap-2 border-b border-line px-4', className)}>
-      <h2 className="min-w-0 truncate text-[14px] font-semibold text-ink">{title}</h2>
-      {count != null && <span className="shrink-0 text-xs tabular-nums text-muted-soft">{count}</span>}
+    <div className={cn('flex min-h-[48px] shrink-0 items-center gap-2 border-b border-line bg-surface px-4', className)}>
+      <h2 className="min-w-0 truncate text-[15px] font-bold tracking-[-0.2px] text-ink">{title}</h2>
+      {count != null && (typeof count === 'number' ? (
+        <span className="shrink-0 rounded-full bg-surface-3 px-1.5 py-px text-[11px] font-semibold tabular-nums text-muted">{count}</span>
+      ) : (
+        <span className="min-w-0 shrink truncate text-[12.5px] tabular-nums text-muted">{count}</span>
+      ))}
       {actions && <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
     </div>
   );
@@ -175,9 +179,31 @@ export function PaneBody({ className, children }: { className?: string; children
   return <div className={cn('min-h-0 flex-1 lg:overflow-auto', className)}>{children}</div>;
 }
 
-/** 빈 칸 — 무엇을 하면 채워지는지만 한 줄로. */
-export function PaneEmpty({ children }: { children: ReactNode }) {
-  return <div className="flex h-full min-h-[160px] items-center justify-center px-6 text-center text-sm text-muted">{children}</div>;
+const EMPTY_ICONS = {
+  // 옆 칸에서 고르면 채워지는 칸
+  pick: <path d="M10 4 6 8l4 4M6 8h7" />,
+  pickRight: <path d="M6 4l4 4-4 4M10 8H3" />,
+  // 아직 아무것도 없는 칸
+  empty: <><path d="M2.5 9.5 4.4 4a1 1 0 0 1 .95-.7h5.3a1 1 0 0 1 .95.7l1.9 5.5" /><path d="M2.5 9.5V12a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V9.5h-3.2l-.8 1.5h-3l-.8-1.5z" /></>,
+  // 찾았는데 없는 칸
+  search: <><circle cx="7" cy="7" r="4" /><path d="m10 10 3 3" /></>,
+} as const;
+
+/** 빈 칸 — 아이콘 하나, 무엇을 하면 채워지는지 한 줄, 있으면 바로 그 동작. 'none' 은 불러오는 중처럼 잠깐 비는 칸. */
+export function PaneEmpty({ children, icon = 'empty', action }: { children: ReactNode; icon?: keyof typeof EMPTY_ICONS | 'none'; action?: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-[180px] flex-col items-center justify-center gap-3 px-6 text-center">
+      {icon !== 'none' && (
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-surface-3 text-muted">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            {EMPTY_ICONS[icon]}
+          </svg>
+        </span>
+      )}
+      <p className="text-[13px] text-muted">{children}</p>
+      {action}
+    </div>
+  );
 }
 
 /** 오른쪽 칸의 '이 항목' 정보 — 이름표와 값 두 열. */
@@ -193,3 +219,38 @@ export function MetaList({ rows }: { rows: [ReactNode, ReactNode][] }) {
     </dl>
   );
 }
+
+/** 옆 칸의 한 덩어리 — 이름표 하나와 그 내용. 덩어리 사이는 선 하나로 가른다. */
+export function PaneSection({ label, children, className }: { label?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cn('space-y-2 border-b border-line px-4 py-3.5', className)}>
+      {label && <div className={LABEL}>{label}</div>}
+      {children}
+    </section>
+  );
+}
+
+/** 칸 아래에 붙어 있는 동작 줄 — 본문이 길어도 주 동작이 화면 밖으로 밀리지 않는다. */
+export function PaneFooter({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex shrink-0 items-center gap-2 border-t border-line bg-surface px-4 py-3', className)}>{children}</div>;
+}
+
+/** 왼쪽 나무: 한 묶음(데이터셋 · 노드). 열린 묶음은 옅은 회색 카드로 감싸 아래 줄과 한 덩어리로 읽힌다. */
+export function treeGroupCls(open: boolean): string {
+  return cn('mx-2 mb-1 rounded-[8px] transition-colors', open && 'bg-surface-2 ring-1 ring-line');
+}
+/** 묶음의 머리 줄(펼침 화살표 · 이름 · 건수). */
+export function treeHeadCls(open: boolean): string {
+  return cn('flex w-full items-start gap-2 rounded-[8px] px-2.5 py-2.5 text-left transition-colors', !open && 'hover:bg-surface-2');
+}
+/** 열린 묶음 아래 줄들을 매다는 세로선. */
+export const TREE_CHILDREN = 'mx-2.5 mb-2 ml-[17px] space-y-px border-l border-line pl-2';
+/** 매달린 한 줄. 고른 줄은 파란 면. */
+export function treeItemCls(on: boolean): string {
+  return cn(
+    'flex min-h-8 w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[13px] transition-colors',
+    on ? 'bg-accent-soft font-semibold text-accent-deep' : 'text-body hover:bg-surface-3 hover:text-ink',
+  );
+}
+/** 건수 알약. */
+export const COUNT_PILL = 'shrink-0 rounded-full bg-surface-3 px-1.5 py-px text-[11px] font-medium tabular-nums text-muted';
