@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { cn } from '@/lib/cn';
 import { readActiveRun } from '@/lib/activeRun';
 import { COMPARE_ATTACH_EVENT, SINGLE_ATTACH_EVENT } from '@/lib/rerun';
-import { StatusBadges } from '@/components/ui/AppShell';
+import type { ReactNode } from 'react';
+import { BrandMark, ICONS, StatusBadges } from '@/components/ui/AppShell';
 import { PairWorkbench, SingleWorkbench } from '@/components/workbench/Workbench';
 import DatasetsWorkbench from '@/components/workbench/DatasetsWorkbench';
 import RecordsWorkbench from '@/components/workbench/RecordsWorkbench';
@@ -14,16 +15,17 @@ import SettingsWorkbench from '@/components/workbench/SettingsWorkbench';
 
 type Tab = 'single' | 'pair' | 'datasets' | 'records' | 'prompt' | 'settings';
 
-// 실행 두 탭과 관리 네 탭 — 사이를 가는 선 하나로 가른다.
-const RUN_TABS: { id: Tab; label: string }[] = [
-  { id: 'single', label: 'Single Run' },
-  { id: 'pair', label: 'Pair Run' },
+// 실행 두 탭과 관리 네 탭 — 회색 홈 두 개로 묶고, 고른 탭만 흰 면으로 떠오른다.
+type TabDef = { id: Tab; label: string; icon: ReactNode };
+const RUN_TABS: TabDef[] = [
+  { id: 'single', label: 'Single Run', icon: ICONS.single },
+  { id: 'pair', label: 'Pair Run', icon: ICONS.compare },
 ];
-const DATA_TABS: { id: Tab; label: string }[] = [
-  { id: 'datasets', label: 'Datasets' },
-  { id: 'records', label: 'Records' },
-  { id: 'prompt', label: 'Prompt' },
-  { id: 'settings', label: 'Settings' },
+const DATA_TABS: TabDef[] = [
+  { id: 'datasets', label: 'Datasets', icon: ICONS.datasets },
+  { id: 'records', label: 'Records', icon: ICONS.records },
+  { id: 'prompt', label: 'Prompt', icon: ICONS.prompts },
+  { id: 'settings', label: 'Settings', icon: ICONS.settings },
 ];
 const ALL = [...RUN_TABS, ...DATA_TABS].map((t) => t.id);
 
@@ -65,35 +67,43 @@ export default function WorkbenchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const tabBtn = (t: { id: Tab; label: string }) => (
-    <button
-      key={t.id}
-      type="button"
-      onClick={() => open(t.id)}
-      aria-current={tab === t.id ? 'page' : undefined}
-      className={cn(
-        'relative h-full whitespace-nowrap px-3 text-[13.5px] transition-colors',
-        tab === t.id
-          ? 'font-semibold text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-full after:bg-ink'
-          : 'text-muted hover:text-ink',
-      )}
-    >
-      {t.label}
-    </button>
-  );
+  const tabBtn = (t: TabDef) => {
+    const on = tab === t.id;
+    return (
+      <button
+        key={t.id}
+        type="button"
+        onClick={() => open(t.id)}
+        aria-current={on ? 'page' : undefined}
+        className={cn(
+          'flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors',
+          on ? 'bg-surface font-semibold text-ink shadow-seg' : 'font-medium text-muted hover:text-ink',
+        )}
+      >
+        <span className={cn('shrink-0', on ? 'text-accent' : 'opacity-80')}>{t.icon}</span>
+        {t.label}
+      </button>
+    );
+  };
+  const track = 'flex shrink-0 items-center gap-0.5 rounded-[8px] bg-surface-3 p-[3px]';
 
   return (
     <div className="flex min-h-screen flex-col lg:h-screen">
-      <header className="flex h-12 shrink-0 items-center gap-5 border-b border-line bg-surface px-4">
-        <Link href="/" className="shrink-0 text-[15px] font-bold tracking-[-0.2px] text-ink" title="기존 화면으로">TestX</Link>
-        <nav aria-label="주 메뉴" className="flex h-full min-w-0 items-stretch overflow-x-auto">
-          {RUN_TABS.map(tabBtn)}
-          <span aria-hidden className="mx-2 my-4 w-px bg-line" />
-          {DATA_TABS.map(tabBtn)}
+      <header className="relative z-10 flex h-14 shrink-0 items-center gap-6 border-b border-line bg-gradient-to-b from-white to-[#fbfcfe] px-4 shadow-topbar">
+        <Link href="/" className="flex shrink-0 items-center gap-2 text-[16px] font-bold tracking-[-0.2px]" title="기존 화면으로">
+          <BrandMark />
+          <span className="text-ink">
+            Test<span className="bg-gradient-to-br from-accent to-chroma-purple bg-clip-text text-transparent">X</span>
+          </span>
+        </Link>
+        <nav aria-label="주 메뉴" className="flex min-w-0 items-center gap-2 overflow-x-auto">
+          <div className={track}>{RUN_TABS.map(tabBtn)}</div>
+          <div className={track}>{DATA_TABS.map(tabBtn)}</div>
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <StatusBadges />
-          <Link href="/" className="text-xs text-muted hover:text-ink">기존 화면</Link>
+          <span aria-hidden className="h-5 w-px bg-line" />
+          <Link href="/" className="text-xs text-muted transition-colors hover:text-ink">기존 화면</Link>
         </div>
       </header>
       <main className="min-h-0 flex-1">

@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { readActiveRun } from '@/lib/activeRun';
 import { scoredFields } from '@/lib/fieldStats';
-import type { RagasResultRow, RagasRunDetail, RagasRunSummary, TestCase } from '@/lib/types';
+import { PICKED_CASES, type RagasResultRow, type RagasRunDetail, type RagasRunSummary, type TestCase } from '@/lib/types';
 import { pickLatest } from '@/components/ragas/LastRunPreview';
 import RerunButton from '@/components/ragas/RerunButton';
 import CasePickerModal from '@/components/ragas/CasePickerModal';
@@ -24,7 +24,8 @@ import { CaseCompareTable, CompareVerdict } from '@/components/ragas/CompareTabl
 import { ModelPicker } from '@/components/ragas/ModelPicker';
 import { DirectCallResult } from '@/components/ragas/SingleRunPanel';
 import { PlayIcon } from '@/components/ragas/RunSetupToolbar';
-import { LABEL, PaneBody, PaneHeader, Panes, rowCls } from './Panes';
+import { LABEL, MetaList, PaneBody, PaneHeader, Panes, rowCls } from './Panes';
+import { metricText } from './RecordsWorkbench';
 import { useSingleRun, type SingleRun } from '@/components/ragas/useSingleRun';
 import { manualDetail, useCompareRun, type CompareRun } from '@/components/ragas/useCompareRun';
 import {
@@ -53,6 +54,8 @@ import {
   folderLabel,
   runMean,
   runTargetLabel,
+  runTitleParts,
+  type RunTitleFields,
 } from '@/components/ragas/shared';
 
 type Row = RagasResultRow;
@@ -477,7 +480,7 @@ function ManualFields({ message, setMessage, expected, setExpected, wantsExpecte
 
 /** 실행 화면의 틀: 왼쪽 실행 조건 → 가운데 고른 케이스 → 오른쪽 결과. 조건을 정해
  * 돌리면 결과가 오른쪽에 쌓이고, 거기서 고른 케이스가 가운데에 펼쳐진다. */
-function Frame({ form, center, results, status }: { form: ReactNode; center: ReactNode; results: ReactNode; status: ReactNode }) {
+function Frame({ id, form, center, results, status }: { id: string; form: ReactNode; center: ReactNode; results: ReactNode; status: ReactNode }) {
   return (
     <Panes
       left={form}
@@ -486,26 +489,128 @@ function Frame({ form, center, results, status }: { form: ReactNode; center: Rea
       footer={status}
       leftW={320}
       rightW={304}
+      storageKey={id}
     />
   );
 }
 
-function SummaryShell({ title, children, actions }: { title: ReactNode; children: ReactNode; actions?: ReactNode }) {
+/** 결과 칸 위쪽의 한 덩어리 — 이름표 하나와 그 내용. */
+function Block({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className="space-y-1.5 border-b border-line px-4 pb-3.5 pt-3">
-      <div className="truncate text-xs text-muted">{title}</div>
+    <section className={cn('space-y-2 border-b border-line px-4 py-3.5', className)}>
+      <div className={LABEL}>{label}</div>
       {children}
-      {actions && <div className="flex flex-wrap items-center gap-2 pt-1">{actions}</div>}
+    </section>
+  );
+}
+
+/** 무엇에 보냈나 — 부른 API 가 제목, 바꿔 보낸 것(노드 · 버전 · 모델)이 그 아래. */
+function TargetBlock({ api, apiHint, change, changeHint }: { api: ReactNode; apiHint?: string | null; change?: ReactNode; changeHint?: string | null }) {
+  return (
+    <Block label="대상">
+      <div className="truncate text-[15px] font-semibold leading-snug text-ink" title={apiHint ?? undefined}>{api}</div>
+      {change && <div className="truncate text-[13px] text-body" title={changeHint ?? undefined}>{change}</div>}
+    </Block>
+  );
+}
+
+const pctOf = (hit: number, judged: number) => (judged ? Math.round((hit / judged) * 100) : 0);
+
+/** 맞은 몫(초록)과 틀린 몫(옅은 빨강)을 한 막대로. */
+function HitBar({ hit, judged }: { hit: number; judged: number }) {
+  return (
+    <div className="h-1.5 overflow-hidden rounded-full bg-bad-soft2" role="img" aria-label={`${judged}건 중 ${hit}건 일치`}>
+      <div className="h-full rounded-full bg-ok-vivid transition-[width]" style={{ width: `${pctOf(hit, judged)}%` }} />
     </div>
   );
 }
 
-const Big = ({ children }: { children: ReactNode }) => (
-  <div className="text-[26px] font-bold leading-tight tracking-[-0.5px] text-ink tabular-nums">{children}</div>
-);
-const Small = ({ children }: { children: ReactNode }) => (
-  <small className="text-[13px] font-medium tracking-normal text-muted">{children}</small>
-);
+function SingleScore({ hit, judged, total, manualPass, mean }: { hit: number; judged: number; total: number; manualPass: number; mean: number | null }) {
+  const miss = judged - hit;
+  const unjudged = total - judged;
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[30px] font-bold leading-none tracking-[-0.6px] text-ink tabular-nums">
+          {hit}<span className="text-[15px] font-medium tracking-normal text-muted"> / {judged}</span>
+        </span>
+        <span className="text-[17px] font-semibold tabular-nums text-ink">{pctOf(hit, judged)}%</span>
+      </div>
+      <HitBar hit={hit} judged={judged} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+        <span className="inline-flex items-center gap-1.5 text-body"><Dot v="ok" />일치 {hit}</span>
+        <span className={cn('inline-flex items-center gap-1.5', miss ? 'font-semibold text-bad' : 'text-muted')}><Dot v="bad" />불일치 {miss}</span>
+        {unjudged > 0 && <span className="inline-flex items-center gap-1.5 text-muted"><Dot v="none" />미판정 {unjudged}</span>}
+        {manualPass > 0 && <span className="text-muted">수동 통과 {manualPass} 포함</span>}
+      </div>
+      {mean != null && (
+        <div className="flex items-baseline justify-between border-t border-line pt-2 text-[13px]">
+          <span className="text-muted">RAGAS 평균</span>
+          <span className="font-semibold tabular-nums text-ink">{fmt3(mean)}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+type Tally = { hit: number; judged: number };
+
+function PairScore({ a, b, nameA, nameB }: { a: Tally; b: Tally; nameA: string; nameB: string }) {
+  const d = b.hit - a.hit;
+  const side = (tag: 'A' | 'B', name: string, t: Tally) => (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2">
+        <SideTag side={tag} />
+        <span className="min-w-0 flex-1 truncate text-[13px] text-body" title={name}>{name}</span>
+        <span className="text-[15px] font-bold tabular-nums text-ink">{t.hit}<span className="text-xs font-medium text-muted"> / {t.judged}</span></span>
+        <span className="w-9 text-right text-xs font-semibold tabular-nums text-muted">{pctOf(t.hit, t.judged)}%</span>
+      </div>
+      <HitBar hit={t.hit} judged={t.judged} />
+    </div>
+  );
+  return (
+    <>
+      {side('A', nameA, a)}
+      {side('B', nameB, b)}
+      <div className="flex items-baseline justify-between border-t border-line pt-2 text-[13px]">
+        <span className="text-muted">B − A</span>
+        <span className={cn('font-bold tabular-nums', d > 0 ? 'text-ok' : d < 0 ? 'text-bad' : 'text-muted')}>
+          {d > 0 ? `+${d}` : d}건
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** 상세(RagasRunDetail)를 제목 조각이 읽는 모양으로. 목록 전용 칸은 여기서 채운다. */
+function titleFields(d: RagasRunDetail, datasetNm: string | undefined): RunTitleFields {
+  return { ...d, dataset_nm: datasetNm ?? null, case_count: d.results.length, first_question: null, is_manual: false };
+}
+
+/** 실행 조건 — 어떤 데이터를 얼마나, 무엇으로 채점했나. */
+function ConditionBlock({ d, datasetNm }: { d: RagasRunDetail; datasetNm: string | undefined }) {
+  const scope = d.case_type === PICKED_CASES ? '선택한 케이스' : d.case_type ? folderLabel(d.case_type) : '전체';
+  return (
+    <Block label="조건">
+      <MetaList
+        rows={[
+          ['데이터셋', datasetNm ?? '—'],
+          ['범위', <span key="s" className="tabular-nums">{scope} · {d.results.length}건</span>],
+          ['채점', metricText(d.metrics)],
+          ['실행', <span key="t" className="tabular-nums">{fmtDt(d.created_dt)}</span>],
+        ]}
+      />
+    </Block>
+  );
+}
+
+function ActionRow({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">{children}</div>;
+}
+
+function NoRun({ children }: { children: ReactNode }) {
+  return <div className="border-b border-line px-4 py-6 text-center text-sm text-muted">{children}</div>;
+}
 
 // ---- Single -----------------------------------------------------------------
 
@@ -531,47 +636,43 @@ export function SingleWorkbench({ active }: { active: boolean }) {
   const mean = s.detail && !running ? runMean(s.detail) : null;
   const manualPass = rows.filter((r) => r.passed).length;
   const datasetNm = (id: number | null | undefined) => s.datasets.find((d) => d.dataset_id === id)?.dataset_nm;
-  const title = running
-    ? [s.runMeta?.verLabel, datasetNm(s.datasetId)].filter(Boolean).join(' · ') || '실행 중'
-    : s.detail
-      ? [s.detail.endpoint_nm, s.detail.node_nm ? `${s.detail.node_nm} · v${s.detail.version_no ?? '—'}` : runTargetLabel(s.detail), datasetNm(s.detail.dataset_id), s.detail.case_type && folderLabel(s.detail.case_type)].filter(Boolean).join(' · ')
-      : '아직 실행이 없습니다';
+  const settledDs = s.detail ? datasetNm(s.detail.dataset_id) : undefined;
+  const t = s.detail && !running ? runTitleParts(titleFields(s.detail, settledDs)) : null;
 
   const results = (
     <>
       <PaneHeader title="결과" count={rows.length || undefined} />
       <PaneBody>
-      <SummaryShell
-        title={title}
-        actions={
-          s.detail && !running ? (
-            RUN_TERMINAL.includes(s.detail.status) ? (
+      {running ? (
+        <>
+          <TargetBlock api={s.runMeta?.verLabel ?? '실행 중'} change={datasetNm(s.datasetId)} />
+          <Block label="진행"><RunProgress rows={s.live} total={s.total} scoreOn={s.scoreOn} metrics={s.runMetrics} /></Block>
+        </>
+      ) : s.detail && t ? (
+        <>
+          <TargetBlock api={t.api} apiHint={t.apiHint} change={t.change || runTargetLabel(s.detail)} changeHint={t.changeHint} />
+          {judged > 0 ? (
+            <Block label="정답 일치"><SingleScore hit={hit} judged={judged} total={rows.length} manualPass={manualPass} mean={mean} /></Block>
+          ) : mean != null ? (
+            <Block label="RAGAS 평균"><div className="text-[30px] font-bold leading-none tracking-[-0.6px] tabular-nums text-ink">{fmt3(mean)}</div></Block>
+          ) : (
+            <Block label="결과"><div className="text-sm text-body"><span className="font-semibold tabular-nums text-ink">{rows.length}</span>건 · 채점 없음</div></Block>
+          )}
+          <ConditionBlock d={s.detail} datasetNm={settledDs} />
+          <ActionRow>
+            {RUN_TERMINAL.includes(s.detail.status) ? (
               <RerunButton detail={s.detail} />
             ) : (
               <CancelRunButton
                 runs={[{ ragas_run_id: s.detail.ragas_run_id, status: s.detail.status }]}
                 onDone={() => void s.openRecord(s.detail!.ragas_run_id)}
               />
-            )
-          ) : null
-        }
-      >
-        {running ? (
-          <RunProgress rows={s.live} total={s.total} scoreOn={s.scoreOn} metrics={s.runMetrics} />
-        ) : judged > 0 ? (
-          <>
-            <Big>{hit}<Small> / {judged} 정답 일치 · {Math.round((hit / judged) * 100)}%</Small></Big>
-            <div className="text-xs text-muted">
-              {manualPass ? `수동 통과 ${manualPass}건 포함` : '수동 통과 없음'}
-              {mean != null && <> · RAGAS <span className="font-semibold text-ink">{fmt3(mean)}</span></>}
-            </div>
-          </>
-        ) : mean != null ? (
-          <Big>{fmt3(mean)}<Small> RAGAS 평균</Small></Big>
-        ) : rows.length ? (
-          <Big>{rows.length}<Small> 건 · 채점 없음</Small></Big>
-        ) : null}
-      </SummaryShell>
+            )}
+          </ActionRow>
+        </>
+      ) : (
+        <NoRun>아직 실행이 없습니다</NoRun>
+      )}
       {!running && <KeyFilter items={items} pair={false} value={key} onChange={setKey} />}
       <CaseTree items={visible} pair={false} cur={cur} onPick={(k) => { setSel(k); setView('case'); }} />
       </PaneBody>
@@ -713,7 +814,7 @@ export function SingleWorkbench({ active }: { active: boolean }) {
     </>
   );
 
-  return <Frame form={form} center={center} results={results} status={status} />;
+  return <Frame id="single" form={form} center={center} results={results} status={status} />;
 }
 
 // ---- Pair -------------------------------------------------------------------
@@ -744,23 +845,43 @@ export function PairWorkbench({ active }: { active: boolean }) {
   const tb = tally(bRows);
   const judged = Math.max(ta.judged, tb.judged);
   const datasetNm = (id: number | null | undefined) => c.datasets.find((d) => d.dataset_id === id)?.dataset_nm;
-  const title = (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <SideTag side="A" /><span className="truncate">{nameA}</span>
-      <SideTag side="B" /><span className="truncate">{nameB}</span>
-      {datasetNm(settled?.a.dataset_id ?? c.datasetId) && <span className="truncate">· {datasetNm(settled?.a.dataset_id ?? c.datasetId)}</span>}
-    </span>
-  );
+  const pairDs = datasetNm(settled?.a.dataset_id ?? c.datasetId);
+  const pt = settled ? runTitleParts(titleFields(settled.a, pairDs), titleFields(settled.b, pairDs)) : null;
 
   const results = (
     <>
       <PaneHeader title="결과" count={items.length || undefined} />
       <PaneBody>
-      <SummaryShell
-        title={settled || running ? title : '아직 비교가 없습니다'}
-        actions={
-          settled ? (
-            RUN_TERMINAL.includes(settled.a.status) && RUN_TERMINAL.includes(settled.b.status) ? (
+      {running ? (
+        <>
+          <TargetBlock api={<>{nameA} <span className="font-normal text-muted">vs</span> {nameB}</>} change={pairDs} />
+          <Block label="진행">
+            <div className="space-y-2">
+              {([['A', c.liveA], ['B', c.liveB]] as const).map(([side, live]) => (
+                <div key={side} className="flex items-start gap-2">
+                  <SideTag side={side} />
+                  <div className="min-w-0 flex-1"><RunProgress rows={[...live]} total={c.total} scoreOn={c.scoreOn} metrics={c.runMetrics} /></div>
+                </div>
+              ))}
+            </div>
+          </Block>
+        </>
+      ) : settled && pt ? (
+        <>
+          <TargetBlock api={pt.api} apiHint={pt.apiHint} change={pt.change} changeHint={pt.changeHint} />
+          {judged > 0 ? (
+            <Block label="정답 일치"><PairScore a={ta} b={tb} nameA={nameA} nameB={nameB} /></Block>
+          ) : (
+            <Block label="RAGAS 평균">
+              <div className="text-[24px] font-bold leading-none tabular-nums text-ink">
+                {fmt3(runMean(settled.a))} <span className="text-[15px] font-medium text-muted">→</span> <span className="text-accent">{fmt3(runMean(settled.b))}</span>
+              </div>
+              <div className="text-xs"><CompareVerdict detailA={settled.a} detailB={settled.b} /></div>
+            </Block>
+          )}
+          <ConditionBlock d={settled.a} datasetNm={pairDs} />
+          <ActionRow>
+            {RUN_TERMINAL.includes(settled.a.status) && RUN_TERMINAL.includes(settled.b.status) ? (
               <RerunButton detail={settled.a} detailB={settled.b} />
             ) : (
               <CancelRunButton
@@ -770,36 +891,12 @@ export function PairWorkbench({ active }: { active: boolean }) {
                 ]}
                 onDone={c.reloadPair}
               />
-            )
-          ) : null
-        }
-      >
-        {running ? (
-          <div className="space-y-2">
-            {([['A', c.liveA], ['B', c.liveB]] as const).map(([side, live]) => (
-              <div key={side} className="flex items-start gap-2">
-                <SideTag side={side} />
-                <div className="min-w-0 flex-1"><RunProgress rows={[...live]} total={c.total} scoreOn={c.scoreOn} metrics={c.runMetrics} /></div>
-              </div>
-            ))}
-          </div>
-        ) : judged > 0 ? (
-          <>
-            <Big>
-              {ta.hit} <Small>→</Small> <span className="text-accent">{tb.hit}</span>
-              <Small> / {judged} 정답 일치</Small>
-            </Big>
-            {settled && <div className="text-xs"><CompareVerdict detailA={settled.a} detailB={settled.b} /></div>}
-          </>
-        ) : settled ? (
-          <>
-            <Big>
-              {fmt3(runMean(settled.a))} <Small>→</Small> <span className="text-accent">{fmt3(runMean(settled.b))}</span>
-            </Big>
-            <div className="text-xs"><CompareVerdict detailA={settled.a} detailB={settled.b} /></div>
-          </>
-        ) : null}
-      </SummaryShell>
+            )}
+          </ActionRow>
+        </>
+      ) : (
+        <NoRun>아직 비교가 없습니다</NoRun>
+      )}
       {!running && <KeyFilter items={items} pair value={key} onChange={setKey} />}
       <CaseTree items={visible} pair cur={cur} onPick={(k) => { setSel(k); setView('case'); }} />
       </PaneBody>
@@ -951,5 +1048,5 @@ export function PairWorkbench({ active }: { active: boolean }) {
     </>
   );
 
-  return <Frame form={form} center={center} results={results} status={status} />;
+  return <Frame id="pair" form={form} center={center} results={results} status={status} />;
 }

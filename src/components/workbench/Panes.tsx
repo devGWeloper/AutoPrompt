@@ -10,7 +10,7 @@
 // 고른 줄은 어디서나 같은 모양이다 — 왼쪽 2px 파란 선과 옅은 파랑 바탕. 칸마다
 // 다른 방식으로 '선택' 을 칠하면 지금 무엇을 보고 있는지를 칸마다 새로 읽어야 한다.
 
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 /** 칸 안의 작은 이름표. 대문자로 바꾸지 않는다(.eyebrow 와 다르다). */
@@ -26,27 +26,121 @@ export function rowCls(on: boolean): string {
   );
 }
 
+/** 옆 칸 너비 — 숫자는 px, 문자열은 CSS 길이('50%' 같은). 끌어 바꾼 뒤엔 px 로 남는다. */
+type Width = number | string;
+const SIDE_MIN = 220;
+const CENTER_MIN = 320;
+const css = (w: Width) => (typeof w === 'number' ? `${w}px` : w);
+
+function readSaved(key: string | undefined): { left?: number; right?: number } {
+  if (!key) return {};
+  try { return JSON.parse(localStorage.getItem(`wb.panes.${key}`) ?? '{}') ?? {}; } catch { return {}; }
+}
+
+/** 칸 경계의 손잡이 — 끌면 너비가 바뀌고, 두 번 누르면 처음 너비로. 데스크톱에서만. */
+function Grip({ side, onDrag, onReset }: { side: 'left' | 'right'; onDrag: (clientX: number) => void; onReset: () => void }) {
+  const [dragging, setDragging] = useState(false);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      title="끌어서 너비 조절 · 두 번 눌러 처음 너비"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDragging(true);
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+      }}
+      onPointerMove={(e) => { if (dragging) onDrag(e.clientX); }}
+      onPointerUp={(e) => {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+        setDragging(false);
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      }}
+      onDoubleClick={onReset}
+      className={cn(
+        'absolute inset-y-0 z-20 hidden w-[7px] cursor-col-resize lg:block',
+        'after:absolute after:inset-y-0 after:left-[3px] after:w-px after:transition-colors hover:after:bg-accent',
+        dragging && 'after:bg-accent',
+        side === 'left' ? '-right-[4px]' : '-left-[4px]',
+      )}
+    />
+  );
+}
+
 export function Panes({
-  left, center, right, footer, leftW = 296, rightW = 340,
+  left, center, right, footer, leftW = 296, rightW = 340, storageKey,
 }: {
   left: ReactNode;
   center: ReactNode;
   right?: ReactNode;
   footer?: ReactNode;
-  leftW?: number;
-  rightW?: number;
+  leftW?: Width;
+  rightW?: Width;
+  /** 주면 끌어 바꾼 너비를 이 브라우저에 남긴다(탭마다 따로). */
+  storageKey?: string;
 }) {
-  const cols = right ? `${leftW}px minmax(0,1fr) ${rightW}px` : `${leftW}px minmax(0,1fr)`;
+  const gridRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLElement>(null);
+  const rightRef = useRef<HTMLElement>(null);
+  const [lw, setLw] = useState<Width>(leftW);
+  const [rw, setRw] = useState<Width>(rightW);
+
+  // 저장된 너비는 그린 뒤에 읽는다 — 서버 렌더와 첫 그림이 어긋나지 않게.
+  useEffect(() => {
+    const saved = readSaved(storageKey);
+    if (saved.left) setLw(saved.left);
+    if (saved.right) setRw(saved.right);
+  }, [storageKey]);
+
+  const save = (patch: { left?: number; right?: number }) => {
+    if (!storageKey) return;
+    try {
+      const k = `wb.panes.${storageKey}`;
+      const next = { ...readSaved(storageKey), ...patch };
+      if (patch.left === undefined && 'left' in patch) delete next.left;
+      if (patch.right === undefined && 'right' in patch) delete next.right;
+      localStorage.setItem(k, JSON.stringify(next));
+    } catch { /* 저장 못 해도 너비는 바뀐다 */ }
+  };
+
+  // 한쪽을 넓혀도 가운데는 CENTER_MIN 아래로 줄지 않는다.
+  const dragLeft = (x: number) => {
+    const box = gridRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const other = rightRef.current?.offsetWidth ?? 0;
+    const w = Math.round(Math.min(Math.max(x - box.left, SIDE_MIN), box.width - other - CENTER_MIN));
+    setLw(w); save({ left: w });
+  };
+  const dragRight = (x: number) => {
+    const box = gridRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const other = leftRef.current?.offsetWidth ?? 0;
+    const w = Math.round(Math.min(Math.max(box.right - x, SIDE_MIN), box.width - other - CENTER_MIN));
+    setRw(w); save({ right: w });
+  };
+
+  const cols = right ? `${css(lw)} minmax(0,1fr) ${css(rw)}` : `${css(lw)} minmax(0,1fr)`;
   return (
     <div className="flex min-h-0 flex-col lg:h-full">
       <div
+        ref={gridRef}
         className="grid min-h-0 flex-1 grid-cols-1 lg:[grid-template-columns:var(--cols)]"
         style={{ '--cols': cols } as CSSProperties}
       >
-        <aside className="flex min-h-0 flex-col border-b border-line bg-surface lg:border-b-0 lg:border-r">{left}</aside>
+        <aside ref={leftRef} className="relative flex min-h-0 min-w-0 flex-col border-b border-line bg-surface lg:border-b-0 lg:border-r">
+          {left}
+          <Grip side="left" onDrag={dragLeft} onReset={() => { setLw(leftW); save({ left: undefined }); }} />
+        </aside>
         <section className="flex min-h-0 min-w-0 flex-col">{center}</section>
         {right && (
-          <aside className="flex min-h-0 flex-col border-t border-line bg-surface lg:border-l lg:border-t-0">{right}</aside>
+          <aside ref={rightRef} className="relative flex min-h-0 min-w-0 flex-col border-t border-line bg-surface lg:border-l lg:border-t-0">
+            <Grip side="right" onDrag={dragRight} onReset={() => { setRw(rightW); save({ right: undefined }); }} />
+            {right}
+          </aside>
         )}
       </div>
       {footer && (

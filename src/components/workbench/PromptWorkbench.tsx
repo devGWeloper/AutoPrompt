@@ -163,7 +163,7 @@ export default function PromptWorkbench() {
 
   return (
     <>
-      <Panes left={left} center={center} right={right} leftW={280} rightW={300} />
+      <Panes left={left} center={center} right={right} leftW={280} rightW={300} storageKey="prompt" />
       {newNode && (
         <NewNodeModal
           existing={nodes.map((n) => n.node_nm)}

@@ -38,7 +38,7 @@ const stroke = {
 
 /** Icons carry the meaning of each row; the label names it. Both, always — an
  * icon rail alone is a guessing game and a text list has no shape. */
-const ICONS: Record<SectionId, ReactNode> = {
+export const ICONS: Record<SectionId, ReactNode> = {
   single: (
     <svg viewBox="0 0 20 20" width="16" height="16" {...stroke}>
       <circle cx="10" cy="10" r="7" />
@@ -164,7 +164,7 @@ export function StatusBadges() {
  * missing that token renders the tile transparent and the mark disappears.
  * Same composition as the favicon (`src/app/icon.svg`) so the browser tab and
  * the top bar read as one mark. */
-function BrandMark() {
+export function BrandMark() {
   // useId 는 ':' 를 포함한다 — url(#…) 참조에서 탈나지 않도록 걷어낸다.
   const gid = 'tx-mark-' + useId().replace(/:/g, '');
   return (

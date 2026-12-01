@@ -377,7 +377,7 @@ export default function DatasetsWorkbench() {
 
   return (
     <>
-      <Panes left={left} center={center} right={right} leftW={280} rightW={380} />
+      <Panes left={left} center={center} right={right} leftW={280} rightW="50%" storageKey="datasets" />
       <UndoToast toast={w.toast} busy={busy} setToast={w.setToast} setToastHover={w.setToastHover} />
       {w.importing && selected && (
         <CaseImportModal datasetId={selected.dataset_id} datasetName={selected.dataset_nm} onClose={() => w.setImporting(false)} onSaved={w.onImported} />

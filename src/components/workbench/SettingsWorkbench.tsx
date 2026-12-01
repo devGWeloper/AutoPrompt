@@ -47,5 +47,5 @@ export default function SettingsWorkbench() {
     </PaneBody>
   );
 
-  return <Panes left={left} center={center} leftW={260} />;
+  return <Panes left={left} center={center} leftW={260} storageKey="settings" />;
 }

@@ -10,19 +10,18 @@ import { Input } from '@/components/ui/Field';
 import { cn } from '@/lib/cn';
 import { formatModelPair, formatModelSnapshot } from '@/lib/modelSnapshot';
 import { PICKED_CASES, type RagasRunSummary } from '@/lib/types';
-import { DeleteButton } from '@/components/ragas/DatasetsPanel';
 import {
   API_BASE, AbCompareView, RagasRunDetailView, RUN_TYPE_FILTERS, StatusText, groupType, pct, useRecordsList, type RunGroup,
 } from '@/components/ragas/RecordsPanel';
 import {
-  DownloadIcon, ErrBox, fmt2, fmtDt, folderLabel, runMean, RunDurationTag, runTitleParts, SegToggle, UNSCORED_LABEL,
+  DownloadIcon, ErrBox, fmt2, fmtDt, folderLabel, runMean, RunDurationTag, runTitleParts, SegToggle, TrashIcon, UNSCORED_LABEL, useArmed,
 } from '@/components/ragas/shared';
 import { MetaList, PaneBody, PaneEmpty, PaneHeader, Panes, rowCls } from './Panes';
 
 const METRIC_NAME: Record<string, string> = { exact_match: '정답 일치' };
 
 /** METRIC_CTN 원문 → 사람이 읽는 목록. '[]' 는 채점하지 않은 실행. */
-function metricText(raw: string | null): string {
+export function metricText(raw: string | null): string {
   if (!raw) return '—';
   try {
     const list = JSON.parse(raw);
@@ -139,6 +138,7 @@ export default function RecordsWorkbench() {
             <a href={csvHref} className="inline-flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[13px] text-body transition-colors hover:bg-surface-3 hover:text-ink">
               <DownloadIcon /> CSV
             </a>
+            <RecordDelete pair={g.kind === 'ab'} onConfirm={remove} />
           </>
         }
       />
@@ -159,12 +159,7 @@ export default function RecordsWorkbench() {
       <PaneHeader title="실행 당시 조건" />
       <PaneBody className="space-y-5 px-4 py-4">
         {g ? (
-          <>
-            <Conditions g={g} />
-            <div className="border-t border-line pt-4">
-              <DeleteButton label={g.kind === 'single' ? '이 기록 삭제' : '이 비교 기록 삭제'} onConfirm={remove} />
-            </div>
-          </>
+          <Conditions g={g} />
         ) : (
           <PaneEmpty>—</PaneEmpty>
         )}
@@ -172,7 +167,30 @@ export default function RecordsWorkbench() {
     </>
   );
 
-  return <Panes left={left} center={center} right={right} leftW={320} rightW={300} />;
+  return <Panes left={left} center={center} right={right} leftW={320} rightW={300} storageKey="records" />;
+}
+
+/** 기록 삭제 — 빨간 휴지통 하나. 한 번 누르면 '삭제 확인' 으로 바뀌고(4초), 그때 누르면 지운다. */
+function RecordDelete({ pair, onConfirm }: { pair: boolean; onConfirm: () => void }) {
+  const [armed, setArmed] = useArmed();
+  const title = pair ? '이 비교 기록 삭제' : '이 기록 삭제';
+  return (
+    <button
+      type="button"
+      title={armed ? '한 번 더 누르면 삭제됩니다' : title}
+      aria-label={armed ? '삭제 확인' : title}
+      onClick={() => { if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}
+      className={cn(
+        'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border text-[13px] font-semibold transition-colors',
+        armed
+          ? 'border-bad bg-bad px-3 text-white hover:bg-bad/90'
+          : 'w-8 border-bad-line bg-bad-soft text-bad hover:border-bad hover:bg-bad-soft2',
+      )}
+    >
+      <TrashIcon />
+      {armed && '삭제 확인'}
+    </button>
+  );
 }
 
 /** 그 실행이 무엇으로 돌았나. 한 쌍이면 갈린 값만 'A vs B' 로 — 같은 값은 한 번. */
