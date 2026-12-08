@@ -487,8 +487,8 @@ function Frame({ id, form, head, center, results, status }: { id: string; form: 
       center={<>{head}<PaneBody className="px-6 py-5">{center}</PaneBody></>}
       right={results}
       footer={status}
-      leftW={320}
-      rightW={304}
+      leftW={384}
+      rightW={364}
       storageKey={id}
     />
   );

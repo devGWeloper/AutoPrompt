@@ -14,7 +14,7 @@ import {
   useDatasetsWorkspace,
 } from '@/components/ragas/DatasetsPanel';
 import { Chevron, ErrBox, folderLabel, oneLine, PencilIcon, UNFILED } from '@/components/ragas/shared';
-import { COUNT_PILL, PaneBody, PaneEmpty, PaneFooter, PaneHeader, Panes, rowCls, TREE_CHILDREN, treeGroupCls, treeHeadCls, treeItemCls } from './Panes';
+import { COUNT_PILL, PaneBody, PaneEmpty, PaneFooter, PaneHeader, Panes, rowCls } from './Panes';
 
 export default function DatasetsWorkbench() {
   const w = useDatasetsWorkspace();
@@ -43,9 +43,9 @@ export default function DatasetsWorkbench() {
         count={datasets.length}
         actions={<Button variant="secondary" size="sm" onClick={startCreate}>{w.creating ? '취소' : '새로 만들기'}</Button>}
       />
-      <PaneBody className="py-2">
+      <PaneBody className="px-2 py-2">
         {w.creating && (
-          <div className="mx-2 mb-1.5 space-y-1.5 rounded-md border border-line bg-surface-2 p-2.5">
+          <div className="mb-1.5 space-y-1.5 rounded-md border border-line bg-surface-2 p-2.5">
             <Input
               autoFocus
               value={w.newName}
@@ -73,7 +73,7 @@ export default function DatasetsWorkbench() {
           const on = selDataset === d.dataset_id;
           if (w.renameId === d.dataset_id) {
             return (
-              <div key={d.dataset_id} className="mx-2 my-1 space-y-1.5 rounded-md border border-line bg-surface-2 p-2.5">
+              <div key={d.dataset_id} className="my-1 space-y-1.5 rounded-md border border-line bg-surface-2 p-2.5">
                 <Input
                   autoFocus
                   value={w.renameVal}
@@ -108,27 +108,23 @@ export default function DatasetsWorkbench() {
             );
           }
           return (
-            <div key={d.dataset_id} className={treeGroupCls(on)}>
+            <div key={d.dataset_id} className={cn(on && 'pb-1.5')}>
               <div className="group relative">
                 <button
                   type="button"
                   onClick={() => { setSelDataset(d.dataset_id); setFolder(null); }}
-                  className={treeHeadCls(on)}
+                  className={cn(DS_ROW, 'min-h-9 py-2', !on && 'hover:bg-surface-3')}
                 >
-                  <Chevron open={on} className="mt-[3px]" />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn('block truncate text-[14px]', on ? 'font-semibold text-ink' : 'font-medium text-ink')}>{d.dataset_nm}</span>
-                    {!!(d.description ?? '').trim() && (
-                      <span className={cn('mt-0.5 block text-[12px] leading-snug text-muted', on ? 'line-clamp-2' : 'truncate')} title={d.description ?? undefined}>
-                        {d.description}
-                      </span>
-                    )}
-                  </span>
-                  <span className={cn(COUNT_PILL, 'mt-[2px] group-hover:invisible')}>
-                    {d.case_count ?? '—'}
-                  </span>
+                  <Chevron open={on} />
+                  <span className={cn('truncate text-[14px] text-ink', on ? 'font-semibold' : 'font-medium')}>{d.dataset_nm}</span>
+                  <span className={cn(DS_COUNT, 'group-hover:invisible')}>{d.case_count ?? '—'}</span>
+                  {on && !!(d.description ?? '').trim() && (
+                    <span className="col-span-2 col-start-2 mt-0.5 line-clamp-2 text-[12px] leading-snug text-muted" title={d.description ?? undefined}>
+                      {d.description}
+                    </span>
+                  )}
                 </button>
-                <span className="absolute right-1.5 top-2 hidden items-center gap-0.5 group-focus-within:flex group-hover:flex">
+                <span className="absolute right-1.5 top-1.5 hidden items-center gap-0.5 group-focus-within:flex group-hover:flex">
                   <IconBtn title="이름 · 목적 수정" onClick={() => { w.setRenameId(d.dataset_id); w.setRenameVal(d.dataset_nm); w.setDescVal(d.description ?? ''); }}>
                     <PencilIcon />
                   </IconBtn>
@@ -136,13 +132,13 @@ export default function DatasetsWorkbench() {
                 </span>
               </div>
 
-              {/* 열린 데이터셋 하나만 폴더를 편다 — 두 나무를 한꺼번에 보는 일이 없다. */}
+              {/* 열린 데이터셋 하나만 폴더를 편다. 폴더 아이콘은 위 이름의 첫 글자에 맞춘다. */}
               {on && (
-                <div className={TREE_CHILDREN}>
-                  <button type="button" onClick={() => setFolder(null)} className={treeItemCls(folder === null)}>
+                <div className="ml-6 space-y-px">
+                  <button type="button" onClick={() => setFolder(null)} className={folderRowCls(folder === null)}>
                     <AllIcon />
-                    <span className="min-w-0 flex-1 truncate">전체</span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-soft">{d.case_count ?? ''}</span>
+                    <span className="truncate">전체</span>
+                    <span className={DS_COUNT}>{d.case_count ?? ''}</span>
                   </button>
                   {cats.map((c) =>
                     w.folderEditId != null && w.folderEditId === c.type_id ? (
@@ -164,15 +160,13 @@ export default function DatasetsWorkbench() {
                       </div>
                     ) : (
                       <div key={c.type_cd} className="group relative">
-                        <button type="button" onClick={() => setFolder(c.type_cd)} title={strayTitle(c)} className={treeItemCls(folder === c.type_cd)}>
+                        <button type="button" onClick={() => setFolder(c.type_cd)} title={strayTitle(c)} className={folderRowCls(folder === c.type_cd)}>
                           <FolderIcon />
-                          <span className="min-w-0 flex-1 truncate">{folderLabel(c.type_cd)}</span>
-                          <span className={cn('shrink-0 text-xs tabular-nums text-muted-soft', c.type_id !== null && 'group-hover:invisible')}>
-                            {c.case_count}
-                          </span>
+                          <span className="truncate">{folderLabel(c.type_cd)}</span>
+                          <span className={cn(DS_COUNT, c.type_id !== null && 'group-hover:invisible')}>{c.case_count}</span>
                         </button>
                         {c.type_id !== null && (
-                          <span className="absolute right-1 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 group-focus-within:flex group-hover:flex">
+                          <span className="absolute right-1.5 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 group-focus-within:flex group-hover:flex">
                             <IconBtn title="폴더 이름 변경" onClick={() => { w.setFolderEditId(c.type_id!); w.setFolderVal(c.type_cd); }}>
                               <PencilIcon />
                             </IconBtn>
@@ -183,7 +177,7 @@ export default function DatasetsWorkbench() {
                     ),
                   )}
                   {w.newFolder === null ? (
-                    <button type="button" onClick={() => w.setNewFolder('')} className={cn(treeItemCls(false), '!text-muted hover:!text-ink')}>
+                    <button type="button" onClick={() => w.setNewFolder('')} className={cn(folderRowCls(false), '!text-muted hover:!text-ink')}>
                       <PlusIcon />
                       <span>폴더 추가</span>
                     </button>
@@ -410,13 +404,13 @@ export default function DatasetsWorkbench() {
   ) : (
     <>
       <PaneHeader title="케이스" />
-      selected ? <PaneEmpty icon="pick">목록에서 케이스를 고르세요</PaneEmpty> : null
+      {selected && <PaneEmpty icon="pick">목록에서 케이스를 고르세요</PaneEmpty>}
     </>
   );
 
   return (
     <>
-      <Panes left={left} center={center} right={right} leftW={280} rightW="50%" storageKey="datasets" />
+      <Panes left={left} center={center} right={right} leftW={384} rightW="minmax(0,1fr)" storageKey="datasets" />
       <UndoToast toast={w.toast} busy={busy} setToast={w.setToast} setToastHover={w.setToastHover} />
       {w.importing && selected && (
         <CaseImportModal datasetId={selected.dataset_id} datasetName={selected.dataset_nm} onClose={() => w.setImporting(false)} onSaved={w.onImported} />
@@ -426,6 +420,13 @@ export default function DatasetsWorkbench() {
 }
 
 // ---- 왼쪽 나무의 조각 ---------------------------------------------------------
+
+/** 데이터셋 · 폴더 줄이 함께 쓰는 세 칸: 아이콘(16) · 이름 · 건수. 건수는 모두 같은 오른쪽 끝에 선다. */
+const DS_ROW = 'grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-[6px] px-2 text-left transition-colors';
+const DS_COUNT = 'text-right text-xs tabular-nums text-muted-soft';
+function folderRowCls(on: boolean): string {
+  return cn(DS_ROW, 'min-h-8 py-1 text-[13px]', on ? 'bg-accent-soft font-semibold text-accent-deep' : 'text-body hover:bg-surface-3 hover:text-ink');
+}
 
 const ico = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, className: 'shrink-0 opacity-80' };
 

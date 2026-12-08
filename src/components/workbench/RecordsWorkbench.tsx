@@ -161,7 +161,7 @@ export default function RecordsWorkbench() {
     </>
   );
 
-  return <Panes left={left} center={center} right={right} leftW={320} rightW={300} storageKey="records" />;
+  return <Panes left={left} center={center} right={right} leftW={384} rightW={364} storageKey="records" />;
 }
 
 /** 기록 삭제 — 빨간 휴지통 하나. 한 번 누르면 '삭제 확인' 으로 바뀌고(4초), 그때 누르면 지운다. */
