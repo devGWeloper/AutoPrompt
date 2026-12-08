@@ -37,6 +37,28 @@ function readSaved(key: string | undefined): { left?: number; right?: number } {
   try { return JSON.parse(localStorage.getItem(`wb.panes.${key}`) ?? '{}') ?? {}; } catch { return {}; }
 }
 
+/** 왼쪽 칸 너비는 모든 탭이 하나를 같이 쓴다 — 한 곳에서 끌면 다른 탭도 같은 너비.
+ *  아직 없으면 예전에 Pair Run 에서 끌어 둔 너비를 이어받는다. */
+const LEFT_KEY = 'wb.panes.left';
+function readLeft(): number | undefined {
+  try {
+    const v = Number(localStorage.getItem(LEFT_KEY));
+    if (v > 0) return v;
+    // 한 번만 옮겨 온다 — 옮긴 뒤 Pair Run 쪽 값은 지워 두 번 눌러 되돌린 너비가 다시 살아나지 않게.
+    const { left, ...rest } = readSaved('pair');
+    if (!left) return undefined;
+    localStorage.setItem(LEFT_KEY, String(left));
+    localStorage.setItem('wb.panes.pair', JSON.stringify(rest));
+    return left;
+  } catch { return undefined; }
+}
+function saveLeft(w: number | undefined) {
+  try {
+    if (w === undefined) localStorage.removeItem(LEFT_KEY);
+    else localStorage.setItem(LEFT_KEY, String(w));
+  } catch { /* 저장 못 해도 너비는 바뀐다 */ }
+}
+
 /** 칸 경계의 손잡이 — 끌면 너비가 바뀌고, 두 번 누르면 처음 너비로. 데스크톱에서만. */
 function Grip({ side, onDrag, onReset }: { side: 'left' | 'right'; onDrag: (clientX: number) => void; onReset: () => void }) {
   const [dragging, setDragging] = useState(false);
@@ -92,7 +114,8 @@ export function Panes({
   // 저장된 너비는 그린 뒤에 읽는다 — 서버 렌더와 첫 그림이 어긋나지 않게.
   useEffect(() => {
     const saved = readSaved(storageKey);
-    if (saved.left) setLw(saved.left);
+    const left = readLeft();
+    if (left) setLw(left);
     if (saved.right) setRw(saved.right);
   }, [storageKey]);
 
@@ -113,7 +136,7 @@ export function Panes({
     if (!box) return;
     const other = rightRef.current?.offsetWidth ?? 0;
     const w = Math.round(Math.min(Math.max(x - box.left, SIDE_MIN), box.width - other - CENTER_MIN));
-    setLw(w); save({ left: w });
+    setLw(w); saveLeft(w);
   };
   const dragRight = (x: number) => {
     const box = gridRef.current?.getBoundingClientRect();
@@ -133,7 +156,7 @@ export function Panes({
       >
         <aside ref={leftRef} className="relative flex min-h-0 min-w-0 flex-col border-b border-line bg-surface lg:border-b-0 lg:border-r">
           {left}
-          <Grip side="left" onDrag={dragLeft} onReset={() => { setLw(leftW); save({ left: undefined }); }} />
+          <Grip side="left" onDrag={dragLeft} onReset={() => { setLw(leftW); saveLeft(undefined); }} />
         </aside>
         <section className="flex min-h-0 min-w-0 flex-col">{center}</section>
         {right && (
