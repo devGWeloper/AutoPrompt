@@ -32,6 +32,8 @@ interface LiveRun {
   /** Cuts whatever this run has on the wire. Cancel aborts it so the stop is
    * felt at once instead of after the current call's timeout. */
   ctrl: AbortController;
+  /** exec has returned. The entry then only lingers for replay (KEEP_AFTER_FINISH_MS). */
+  ended: boolean;
 }
 
 // Module scope: one map per server process, shared by every request that lands
@@ -51,7 +53,7 @@ export function isLive(runId: number): boolean {
  * false during the KEEP_AFTER_FINISH_MS replay window after the run ends. */
 export function isExecuting(runId: number): boolean {
   const live = runs.get(runId);
-  return !!live && live.terminal === null;
+  return !!live && !live.ended && live.terminal === null;
 }
 
 /**
@@ -78,13 +80,18 @@ export function startRun(
   runId: number,
   exec: (emit: Emit, signal: AbortSignal) => Promise<void>,
 ): boolean {
-  if (runs.has(runId)) return false;
+  // 끝난 실행이 replay 용으로 남아 있는 동안 같은 id 로 다시 시작하면(제자리
+  // 재실행을 연달아 누른 경우) 그 자리를 새 실행이 차지한다. 막아 두면 두 번째
+  // 재실행이 아예 돌지 않고, 스트림은 지난 실행을 replay 하거나 PENDING 에 멈춘다.
+  const prev = runs.get(runId);
+  if (prev && !prev.ended) return false;
   const live: LiveRun = {
     running: null,
     cases: new Map(),
     terminal: null,
     listeners: new Set(),
     ctrl: new AbortController(),
+    ended: false,
   };
   runs.set(runId, live);
 
@@ -110,7 +117,9 @@ export function startRun(
       /* executeRun records its own failures; nothing to add here */
     })
     .finally(() => {
-      const t = setTimeout(() => runs.delete(runId), KEEP_AFTER_FINISH_MS);
+      live.ended = true;
+      // 그사이 같은 id 로 새 실행이 들어왔으면 그 항목은 건드리지 않는다.
+      const t = setTimeout(() => { if (runs.get(runId) === live) runs.delete(runId); }, KEEP_AFTER_FINISH_MS);
       // Don't hold the process open just to expire a map entry.
       (t as unknown as { unref?: () => void }).unref?.();
     });

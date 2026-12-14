@@ -741,7 +741,7 @@ export async function requestCancel(runId: number): Promise<{ status: string }> 
     // CANCELLING would strand it there forever. Settle those as CANCELLED now.
     // (A stream that opens later finds a terminal status and just replays it,
     // see streamRun; it does not re-run the cases.)
-    if (!registry.isLive(runId)) {
+    if (!registry.isExecuting(runId)) {
       await conn.execute(
         `UPDATE PTX_RUN_MAS SET STATUS_CD = 'CANCELLED', END_TM = SYSTIMESTAMP
           WHERE RUN_ID = :id AND STATUS_CD NOT IN ('DONE','FAILED','CANCELLED')`,
@@ -928,11 +928,10 @@ async function setupRun(
   const cases = only
     ? (await loadCases(conn, run.dataset_id, null)).filter((c) => only.has(c.case_id))
     : await loadCases(conn, run.dataset_id, run.case_type);
-  // 이번에 돌릴 케이스의 옛 결과를 치우고 시작한다. 처음 도는 실행에는 지울 것이
-  // 없어 아무 일도 하지 않고, 제자리 재실행에서는 방금 다시 돌릴 케이스의 이전
-  // 결과만 사라진다 — 남겨 둔 케이스의 결과는 그대로다. 케이스 없는 오류 행
-  // (recordFailure) 은 어느 쪽이든 이번 실행이 대신하므로 같이 치운다.
-  await deleteResultsFor(conn, runId, cases.map((c) => c.case_id));
+  // 케이스 없는 오류 행(recordFailure) 만 먼저 치운다 — 이번 실행이 대신한다.
+  // 케이스별 옛 결과는 그 케이스의 새 답이 들어오는 순간에 바꾼다(phase1). 미리
+  // 다 지우면 재실행을 도중에 취소했을 때 아직 못 돈 케이스의 답이 사라진다.
+  await deleteResultsFor(conn, runId, []);
   await conn.commit();
   emit({
     event: "RUNNING",
@@ -1064,6 +1063,8 @@ async function phase1(conn: OracleConnection, oracle: OracleModule, ctx: RunCtx,
         ? exactMatchScore(captured ? captured.ctn : answer, fields.groundTruth, { unwrapBody: !captured })
         : null;
     const ttftCol = await hasColumn(conn, "PTX_RUN_DET", "TTFT_MS");
+    // 제자리 재실행이면 이 케이스의 옛 결과를 새 결과와 같은 커밋에서 바꾼다.
+    await conn.execute(`DELETE FROM PTX_RUN_DET WHERE RUN_ID = :id AND CASE_ID = :cid`, { id: ctx.runId, cid: c.case_id });
     const resultId = await insertReturningId(
       conn,
       oracle,
@@ -1329,7 +1330,7 @@ export async function streamRun(
   signal?: AbortSignal,
   opts?: RunEndpointOpts,
 ): Promise<void> {
-  if (!registry.isLive(runId)) {
+  if (!registry.isExecuting(runId)) {
     const status = await runStatus(runId);
     if (status === null) {
       emit({ event: "FAILED", run_id: runId, error: "ragas run not found" });
